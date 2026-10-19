@@ -31,7 +31,7 @@ const Pueblo = (() => {
   // Suma de varios modificadores: migración, rumbo al ecuador, cruce, desplazamiento y defensas se multiplican; pérdidas y epidemias se suman (la
   // epidemia final, por las defensas); las listas se juntan. Siempre un objeto completo, como lo espera setModificadores.
   function combinar(fuentes, bloqueo) {
-    const m = { aptitud: [], capacidad: [], migracion: 1, ecuador: 1, cruce: 1, evitaArcaicos: false, desplaza: 1, perdidaArcaicos: 0, epidemia: 0, bloqueo };
+    const m = { aptitud: [], capacidad: [], migracion: 1, ecuador: 1, rumbo: null, cruce: 1, evitaArcaicos: false, desplaza: 1, perdidaArcaicos: 0, epidemia: 0, bloqueo };
     let defensas = 1;
     for (const f of fuentes) {
       if (f.aptitud) m.aptitud.push(...f.aptitud);

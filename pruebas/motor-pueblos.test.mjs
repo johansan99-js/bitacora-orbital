@@ -153,3 +153,146 @@ test("misma semilla y mismos orígenes, misma partida", () => {
   assert.equal(huella(a), huella(b));
   for (const k of [0, 1]) assert.deepEqual(Array.from(a.pueblos()[k].tuyos), Array.from(b.pueblos()[k].tuyos));
 });
+
+// --- Ganchos de la demo Humanidad ---
+// Tira de 15 celdas de estepa centrada en (0, 0), con un solo pueblo en el centro y nadie más
+const tira15 = () => mundoDePrueba(["0".repeat(17), "0" + "4".repeat(15) + "0", "0".repeat(17)], { lonOeste: -17 });
+const solo = (personas = 3000) => historiaDePrueba({ origenes: [{ nombre: "A", lat: 0, lon: 0, personas }] });
+
+test("el rumbo lleva a tu pueblo hacia su destino", () => {
+  const lados = rumbo => {
+    const m = Motor.crear(tira15(), solo(), { params: SIN_AZAR, pueblos: [{ origen: 0 }] });
+    if (rumbo) m.setModificadores({ rumbo });
+    m.avanzar(1000);
+    const lon = m.celdas.lon, cs = Array.from(m.pueblo().celdas());
+    return { este: cs.filter(i => lon[i] > 0).length, oeste: cs.filter(i => lon[i] < 0).length };
+  };
+  const con = lados({ lat: 0, lon: 25, peso: 6 }), sin = lados(null);
+  // (sin rumbo ya puede salir 6 y 5: la poda de grupos chicos recorre las vecinas en orden)
+  assert.ok(con.este >= con.oeste + 3 && con.oeste < sin.oeste, `con rumbo: ${con.este} al este y ${con.oeste} al oeste`);
+  assert.ok(Math.abs(sin.este - sin.oeste) <= 1, `sin rumbo: ${sin.este} al este y ${sin.oeste} al oeste`);
+});
+
+test("saberGanado crece con la gente y no toca el saber del motor", () => {
+  const jugar = leer => {
+    const m = Motor.crear(tira15(), solo(), { params: SIN_AZAR, pueblos: [{ origen: 0 }] });
+    const vistos = [];
+    for (let s = 0; s < 50; s++) { m.avanzar(10); if (leer) vistos.push(m.pueblo().saberGanado()); }
+    return { m, vistos };
+  };
+  const a = jugar(true), b = jugar(false);
+  assert.ok(a.vistos[0] > 0);
+  for (let s = 1; s < a.vistos.length; s++) assert.ok(a.vistos[s] > a.vistos[s - 1], `paso ${s}: ${a.vistos[s]} ≤ ${a.vistos[s - 1]}`);
+  assert.deepEqual(new Uint8Array(a.m.celdas.saberRecolector.buffer), new Uint8Array(b.m.celdas.saberRecolector.buffer));
+  // La cuenta exacta en una celda que no cambia: sola, dt · ritmoRec · tuyos / 1e6 por paso; con una vecina habitada que no es
+  // suya, el doble (conexionSaber = 1)
+  const quieta = { ...SIN_AZAR, exploracion: 0, presion: 0, crecimiento: [0, 0, 0, 0, 0] };
+  const isla = () => mundoDePrueba(["00000", "04440", "00000"]);
+  const aislada = Motor.crear(isla(), historiaDePrueba({ origenes: [{ nombre: "A", lat: 0, lon: -2, personas: 3000 }] }), { params: quieta, pueblos: [{ origen: 0 }] });
+  const vecina = Motor.crear(isla(), historiaDePrueba({ origenes: [{ nombre: "A", lat: 0, lon: -2, personas: 3000 }, { nombre: "B", lat: 0, lon: 0, personas: 500 }] }),
+    { params: quieta, pueblos: [{ origen: 0 }] });
+  aislada.avanzar(100); vecina.avanzar(100);
+  assert.ok(Math.abs(aislada.pueblo().saberGanado() - 0.3) < 1e-12, `${aislada.pueblo().saberGanado()}`);
+  assert.ok(Math.abs(vecina.pueblo().saberGanado() - 0.6) < 1e-12, `${vecina.pueblo().saberGanado()}`);
+});
+
+test("soltarPueblo pasa gente a los demás sin matar", () => {
+  const m = Motor.crear(tira(), tres(), { params: SIN_AZAR, pueblos: [{ origen: 0 }, { origen: 1 }] });
+  const antes = m.poblacionTotal(), linaje = Array.from(m.pueblo().linaje);
+  m.soltarPueblo(0.5, 0);
+  assert.equal(m.poblacionTotal(), antes);
+  assert.equal(m.pueblo().total(), 1500);
+  assert.equal(m.pueblos()[1].total(), 3000);
+  assert.deepEqual(Array.from(m.pueblo().linaje), linaje);
+  // Lo que queda bajo la fracción `asimila` se integra a los demás enseguida
+  m.soltarPueblo(0.5, 0);
+  assert.equal(m.pueblo().total(), 0);
+  assert.equal(m.poblacionTotal(), antes);
+});
+
+test("perderPueblo y soltarPueblo con celdas solo tocan esas celdas", () => {
+  const m = dos();
+  m.avanzar(1000);
+  const pb = m.pueblo(), pob = m.celdas.poblacion, mias = Array.from(pb.celdas()).filter(i => pb.mayoria(i));
+  assert.ok(mias.length >= 2);
+  const [a, b] = mias, otro = m.pueblos()[1];
+  const copia = () => ({ t: Array.from(pb.tuyos), l: Array.from(pb.linaje), p: Array.from(pob), o: Array.from(otro.tuyos) });
+  const antes = copia();
+  m.perderPueblo(0.1, 0, [a]);
+  const tras = copia();
+  for (let i = 0; i < pob.length; i++) {
+    if (i === a) continue;
+    assert.equal(tras.t[i], antes.t[i], `perder tocó los tuyos de ${i}`);
+    assert.equal(tras.p[i], antes.p[i], `perder tocó la gente de ${i}`);
+  }
+  assert.ok(Math.abs(tras.t[a] - 0.9 * antes.t[a]) < 1e-9 && tras.p[a] < antes.p[a]);
+  m.soltarPueblo(0.1, 0, Int32Array.of(b));
+  const fin = copia();
+  for (let i = 0; i < pob.length; i++) {
+    assert.equal(fin.p[i], tras.p[i]);
+    assert.equal(fin.l[i], tras.l[i]);
+    assert.equal(fin.o[i], tras.o[i]);
+    if (i !== b) assert.equal(fin.t[i], tras.t[i], `soltar tocó los tuyos de ${i}`);
+  }
+  assert.ok(Math.abs(fin.t[b] - 0.9 * tras.t[b]) < 1e-9);
+});
+
+test("golpear mata a la gente común de esas celdas y no a los tuyos", () => {
+  const m = dos();
+  m.avanzar(1000);
+  const pob = m.celdas.poblacion, [p0, p1] = m.pueblos();
+  const comun = i => pob[i] - p0.tuyos[i] - p1.tuyos[i];
+  const golpeadas = Array.from(m.celdas.tierra).filter(i => pob[i] > 0 && comun(i) > 100).slice(0, 3);
+  assert.ok(golpeadas.length === 3);
+  const antes = Array.from(pob, (_, i) => comun(i)), t0 = Array.from(p0.tuyos), t1 = Array.from(p1.tuyos), pAntes = Array.from(pob);
+  m.golpear(golpeadas, 0.4);
+  for (const i of golpeadas) assert.ok(Math.abs(comun(i) - 0.6 * antes[i]) < 1e-9 * pAntes[i], `celda ${i}: ${comun(i)} y antes ${antes[i]}`);
+  assert.deepEqual(Array.from(p0.tuyos), t0);
+  assert.deepEqual(Array.from(p1.tuyos), t1);
+  for (let i = 0; i < pob.length; i++) if (!golpeadas.includes(i)) assert.equal(pob[i], pAntes[i]);
+  // Una celda que queda bajo `minimo` se vacía; sin pueblos también funciona
+  const h = Motor.crear(tira(), tres([20, 3000, 3000]), { params: SIN_AZAR });
+  const i = h.celdaDe(0, -8);
+  h.golpear([i], 0.6);
+  assert.equal(h.celdas.poblacion[i], 0);
+  assert.equal(h.poblacionTotal(), 6000);
+});
+
+test("celdasEnCajas devuelve solo tierra dentro de la caja", () => {
+  const m = Motor.crear(mundoDePrueba(["04440", "04040", "04440"]), historiaDePrueba(), { params: SIN_AZAR });
+  const { lat, lon, tierra } = m.celdas;
+  const r = m.celdasEnCajas([[-1, 3, -3, 1]]);   // filas de lat 2 y 0, columnas de lon −2 y 0
+  assert.ok(r instanceof Int32Array);
+  const esperadas = tierra.filter(i => lat[i] >= -1 && lat[i] <= 3 && lon[i] >= -3 && lon[i] <= 1);
+  assert.equal(esperadas.length, 3);   // la celda (0, 0) es mar
+  assert.deepEqual(Array.from(r), esperadas);
+  assert.equal(m.celdasEnCajas([]).length, 0);
+});
+
+test("params() no se puede cambiar", () => {
+  const m = Motor.crear(tira(), tres(), { params: { minimo: 12 } });
+  const P = m.params();
+  assert.ok(Object.isFrozen(P) && Object.isFrozen(P.densidad) && Object.isFrozen(P.densidad[1]) && Object.isFrozen(P.contagio));
+  assert.equal(P.minimo, 12);
+  assert.equal(P.conexionSaber, 1);
+  assert.throws(() => { P.minimo = 0; });
+  assert.throws(() => { P.densidad[1][4] = 0; });
+  assert.equal(m.params().minimo, 12);
+  assert.equal(Motor.PARAMS.densidad[1][4], 0.08);
+});
+
+test("el desplaza de las vecinas no depende de su orden", () => {
+  // Arcaicos en la celda del medio, un pueblo a cada lado y nadie se mueve: cuenta el mayor desplaza de los dueños
+  const h = historiaDePrueba({ arcaicos: [{ id: "x", nombre: "X", cajas: [[-1, 1, -1, 1]], hito: null }],
+    origenes: [{ nombre: "A", lat: 0, lon: -2, personas: 3000 }, { nombre: "B", lat: 0, lon: 2, personas: 3000 }] });
+  const arc = mods => {
+    const m = Motor.crear(mundoDePrueba(["00000", "04440", "00000"]), h, { pueblos: [{ origen: 0 }, { origen: 1 }],
+      params: { ...SIN_AZAR, exploracion: 0, presion: 0, crecimiento: [0, 0, 0, 0, 0], saberArcaico: 0 } });
+    mods.forEach((x, k) => m.setModificadores(x, k));
+    m.avanzar(100);
+    return m.celdas.arcaicos[m.celdaDe(0, 0)];
+  };
+  const neutro = arc([{}, {}]), oeste = arc([{ desplaza: 5 }, {}]), este = arc([{}, { desplaza: 5 }]);
+  assert.ok(oeste < neutro, `${oeste} y ${neutro}`);
+  assert.equal(este, oeste);
+});
