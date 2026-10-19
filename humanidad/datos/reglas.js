@@ -1,4 +1,4 @@
-// Reglas numéricas de «Humanidad» que no son de un catálogo: ánimo, rutas y encuentros (las tareas siguientes le agregan
+// Reglas numéricas de «Humanidad» que no son de un catálogo: ánimo, rutas, encuentros y catástrofes (las tareas siguientes le agregan
 // secciones). Solo datos, sin lógica. Son valores del juego, no mediciones; se ajustan en la prueba de juego.
 // "Seg" = segundos de reloj de la partida: los convierte a años `ctx.añosDe(seg)`, según la velocidad del momento.
 const REGLAS_HUMANIDAD = {
@@ -13,6 +13,12 @@ const REGLAS_HUMANIDAD = {
 
   // Encuentros entre los dos pueblos guiados: como mucho `maxRival` en toda la partida (contando los de ambos), y entre dos
   // cualesquiera al menos `esperaSeg` de reloj (el doble tras «Evitar»)
-  encuentros: { maxRival: 4, esperaSeg: 90 }
+  encuentros: { maxRival: 4, esperaSeg: 90 },
+
+  // Catástrofes: el aviso sale `avisoSeg` de reloj antes de su ventana; golpean más al pueblo grande y al disperso (disperso del
+  // todo con `celdasDispersas` celdas o más); si la amenaza no ocurre, los avisados ganan `animoPaso`; un pueblo vivo que perdió
+  // menos de `superada` de su gente suma una crisis superada. «Buscar refugio» lleva su rumbo con ese `peso` y multiplica su
+  // migración por `migracion` (como una ruta)
+  catastrofes: { avisoSeg: 25, celdasDispersas: 60, animoPaso: 5, superada: 0.5, refugio: { peso: 6, migracion: 2 } }
 };
 if (typeof module !== "undefined") module.exports = REGLAS_HUMANIDAD;
