@@ -5,16 +5,17 @@ const Efectos = (() => {
   const { BIOMA, ETAPA, INNOVACION, MODS_NEUTROS } = MotorRef;
 
   // --- Los nombres de los catálogos ("DESIERTO", "AGRICULTORES", "AGRICULTURA") pasan a los códigos del motor ---
-  function codigo(tabla, nombre, que) {
-    if (!(nombre in tabla)) throw new Error(`${que} desconocido en el catálogo: ${nombre}`);
+  // (desconocido: el comienzo del mensaje de error, con su género: "Bioma desconocido", "Etapa desconocida"…)
+  function codigo(tabla, nombre, desconocido) {
+    if (!(nombre in tabla)) throw new Error(`${desconocido} en el catálogo: ${nombre}`);
     return tabla[nombre];
   }
   // Los bits de una lista de innovaciones (0 si no hay lista)
-  const bits = nombres => (nombres || []).reduce((b, n) => b | codigo(INNOVACION, n, "Innovación"), 0);
+  const bits = nombres => (nombres || []).reduce((b, n) => b | codigo(INNOVACION, n, "Innovación desconocida"), 0);
   function traducirDonde(d) {
     const t = { ...d };
-    if (d.biomas) t.biomas = d.biomas.map(n => codigo(BIOMA, n, "Bioma"));
-    if (d.etapas) t.etapas = d.etapas.map(n => codigo(ETAPA, n, "Etapa"));
+    if (d.biomas) t.biomas = d.biomas.map(n => codigo(BIOMA, n, "Bioma desconocido"));
+    if (d.etapas) t.etapas = d.etapas.map(n => codigo(ETAPA, n, "Etapa desconocida"));
     return t;
   }
   function traducir(mods) {

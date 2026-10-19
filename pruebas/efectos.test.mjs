@@ -108,6 +108,7 @@ test("traducir pasa los nombres a códigos y lanza con un bioma desconocido", ()
   assert.deepEqual(t, { migracion: 2, aptitud: [{ donde: { biomas: [BIOMA.DESIERTO], etapas: [ETAPA.AGRICULTORES], frio: true }, valor: 1.5 }] });
   assert.equal(Efectos.traducir(null), null);
   assert.throws(() => Efectos.traducir({ capacidad: [{ donde: { biomas: ["PANTANO"] }, valor: 1 }] }), /Bioma desconocido.*PANTANO/);
+  assert.throws(() => Efectos.traducir({ capacidad: [{ donde: { etapas: ["NOMADAS"] }, valor: 1 }] }), /Etapa desconocida.*NOMADAS/);
   assert.equal(Efectos.bits(["AGRICULTURA", "CIUDADES"]), AGRICULTURA | CIUDADES);
-  assert.throws(() => Efectos.bits(["MAGIA"]), /Innovación desconocido.*MAGIA/);
+  assert.throws(() => Efectos.bits(["MAGIA"]), /Innovación desconocida.*MAGIA/);
 });
