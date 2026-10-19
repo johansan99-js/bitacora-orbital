@@ -1,7 +1,8 @@
 // Encuentros de «Humanidad»: con los humanos arcaicos y con el pueblo rival. Solo datos, sin lógica.
 // Los textos y fuentes de los arcaicos son los del momento "encuentro" de Tu pueblo (pueblo-datos.js), y las herencias, las de sus
 // rasgos (salvo la denisovana, que aquí solo vale en la caja del Tíbet). Los nombres de biomas los traduce efectos.js.
-// efecto de una opción: mods (temporales, por `duracion` años), herencia (los mods permanentes de la especie), animo (consecuencia
+// efecto de una opción: mods (temporales, por `duracion` años), herencia (los mods permanentes de la especie; sus etiquetas son
+// las de la especie), animo (consecuencia
 // para quien elige), y en el rival: compartir (cada uno recibe esa fracción del saber del otro), saber (esa fracción del saber
 // propio), animoOtro, espera (multiplica la espera hasta el próximo encuentro), perder (fracción de la gente propia) y soltar
 // (fracción de la gente del otro que pasa a la gente común en sus celdas de frontera). No hay guerra abierta en la demo.
@@ -16,16 +17,16 @@ const ENCUENTROS = (() => {
       titulo: base.titulo, texto: base.texto,
       real: { texto: base.real.texto, fecha: null, fuente: base.real.fuente },
       porque: "Nadie sabe cómo fueron esos encuentros. En el juego, mezclarse deja una herencia para siempre y competir gana tierra más rápido.",
-      // Por id de historia.arcaicos
+      // Por id de historia.arcaicos. etiquetas: las de la opción «Mezclarse» con esa especie (lo que da su herencia)
       especies: {
-        neandertales: { momento: "neandertales", herencia: rasgo("herencia_neandertal").mods, fuente: rasgo("herencia_neandertal").fuente },
-        denisovanos: { momento: null, herencia: { aptitud: [{ donde: { cajas: [[27, 40, 75, 105]] }, valor: 1.4 }] },
+        neandertales: { momento: "neandertales", etiquetas: ["frio"], herencia: rasgo("herencia_neandertal").mods, fuente: rasgo("herencia_neandertal").fuente },
+        denisovanos: { momento: null, etiquetas: ["crecer"], herencia: { aptitud: [{ donde: { cajas: [[27, 40, 75, 105]] }, valor: 1.4 }] },
                        fuente: "Huerta-Sánchez et al. (2014), Nature 512" }
       },
       opciones: [
-        { id: "evitar", texto: op("evitar").texto, detalle: op("evitar").detalle, etiquetas: ["animo"],
+        { id: "evitar", texto: op("evitar").texto, detalle: op("evitar").detalle, etiquetas: ["migrar"],
           efecto: { mods: { evitaArcaicos: true, desplaza: 0.5 }, duracion: 5000 } },
-        { id: "mezclarse", texto: op("mezclarse").texto, detalle: op("mezclarse").detalle, etiquetas: ["frio"],
+        { id: "mezclarse", texto: op("mezclarse").texto, detalle: op("mezclarse").detalle, etiquetas: [],
           efecto: { herencia: true, mods: { desplaza: 0.5 }, duracion: 5000 } },
         { id: "competir", texto: op("competir").texto, detalle: "Ganas tierra rápido por 5.000 años; no heredas sus genes y baja el ánimo.",
           etiquetas: ["migrar"],

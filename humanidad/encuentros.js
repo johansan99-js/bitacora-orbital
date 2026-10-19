@@ -1,14 +1,15 @@
 // Encuentros de los dos pueblos guiados de «Humanidad»: con los humanos arcaicos (una vez por especie) y entre ellos, cuando sus
-// tierras se tocan (como mucho REGLAS_HUMANIDAD.encuentros.maxRival por pueblo, separados en el reloj). Las consecuencias son
+// tierras se tocan (como mucho REGLAS_HUMANIDAD.encuentros.maxRival en toda la partida, contando los de los dos pueblos, y
+// separados en el reloj; de a uno: mientras uno está abierto no se abre otro). Las consecuencias son
 // de quien elige y, en algunas opciones, del otro pueblo; las aplica Juego. No hay guerra abierta. El catálogo viene de
 // ENCUENTROS (datos/encuentros.js). No usa el DOM.
 const Encuentros = (() => {
   const EfectosRef = typeof Efectos !== "undefined" ? Efectos : require("../poblacion/efectos.js");
   const ReglasRef = typeof REGLAS_HUMANIDAD !== "undefined" ? REGLAS_HUMANIDAD : require("./datos/reglas.js");
 
-  // catalogo: como ENCUENTROS; motor: la partida; historia: sus datos (historia.arcaicos); efectos: [e0, e1], los gestores de
-  // cada pueblo; reglas: REGLAS_HUMANIDAD (por defecto, la de datos/reglas.js)
-  // (motor queda en la firma por simetría con Rutas: lo que se mira del mapa ya viene en las Medidas)
+  // catalogo: como ENCUENTROS; historia: sus datos (historia.arcaicos); efectos: [e0, e1], los gestores de cada pueblo; reglas:
+  // REGLAS_HUMANIDAD (por defecto, la de datos/reglas.js). Si se pasa `motor` (como a Rutas), se ignora: lo que se mira del mapa
+  // ya viene en las Medidas
   function crear(catalogo, { historia, efectos, reglas = ReglasRef }) {
     const R = reglas.encuentros, { arcaicos: A, rival: V } = catalogo;
     // Los mods de cada opción y de cada herencia, traducidos una vez
@@ -16,17 +17,20 @@ const Encuentros = (() => {
     const especies = new Map(historia.arcaicos.map(a => {
       const e = A.especies[a.id];
       if (!e) throw new Error(`El catálogo de encuentros no tiene la especie "${a.id}"`);
-      return [a.id, { nombre: a.nombre, momento: e.momento ?? null, herencia: EfectosRef.traducir(e.herencia) }];
+      return [a.id, { nombre: a.nombre, momento: e.momento ?? null, etiquetas: e.etiquetas, herencia: EfectosRef.traducir(e.herencia) }];
     }));
 
-    // --- Estado por pueblo ---
-    // abierta: la decisión sin elegir (con lo que hace falta para resolverla); vistas: especies ya encontradas; rival: encuentros
-    // con el otro pueblo; proximo: año desde el que puede haber otro; ultimo: el contexto de la última revisión
-    const pueblos = [0, 1].map(() => ({ abierta: null, numero: 0, vistas: new Set(), rival: 0, proximo: -Infinity, ultimo: null }));
+    // --- Estado ---
+    // Por pueblo: abierta, la decisión sin elegir (con lo que hace falta para resolverla); vistas, especies ya encontradas;
+    // ultimo, el contexto de la última revisión. De la partida: rival, encuentros entre los dos pueblos (ofrecidos); proximo,
+    // año desde el que puede haber otro; rivalAbierto, si hay uno sin elegir (de cualquiera de los dos)
+    const pueblos = [0, 1].map(() => ({ abierta: null, numero: 0, vistas: new Set(), ultimo: null }));
+    let rival = 0, proximo = -Infinity, rivalAbierto = false;
 
-    const decision = (k, P, base, extra) => ({ id: `encuentro-${k}-${++P.numero}`, tipo: "encuentro", pueblo: k, ...extra,
+    const decision = (k, P, base, extra, e = null) => ({ id: `encuentro-${k}-${++P.numero}`, tipo: "encuentro", pueblo: k, ...extra,
       año: Math.round(P.ultimo.año),
-      opciones: base.opciones.map(o => ({ id: o.id, texto: o.texto, detalle: o.detalle, etiquetas: o.etiquetas.slice() })) });
+      opciones: base.opciones.map(o => ({ id: o.id, texto: o.texto, detalle: o.detalle,
+        etiquetas: (o.efecto.herencia && e ? e.etiquetas : o.etiquetas).slice() })) });
 
     // Una decisión de encuentro para el pueblo k, o null. otra: la Medida del otro pueblo (null si no hay). Primero los arcaicos;
     // con una decisión abierta devuelve la misma
@@ -37,14 +41,15 @@ const Encuentros = (() => {
       const especie = ctx.medida.arcaicoVecino;
       if (especie !== null && especie !== undefined && !P.vistas.has(especie) && especies.has(especie)) {
         const e = especies.get(especie);
-        const d = decision(k, P, A, { especie, titulo: `${A.titulo}: los ${e.nombre.toLowerCase()}`, texto: A.texto });
+        const d = decision(k, P, A, { especie, titulo: `${A.titulo}: los ${e.nombre.toLowerCase()}`, texto: A.texto }, e);
         P.abierta = { decision: d, especie };
         return d;
       }
-      if (otra && P.rival < R.maxRival && ctx.año >= P.proximo) {
+      if (otra && !rivalAbierto && rival < R.maxRival && ctx.año >= proximo) {
         const frontera = ctx.medida.fronteraCon(otra);
         if (frontera.length > 0) {
-          P.rival++;
+          rival++;
+          rivalAbierto = true;
           const d = decision(k, P, V, { titulo: V.titulo, texto: V.texto });
           // Las celdas del otro que tocan las tuyas, por si presionas
           P.abierta = { decision: d, especie: null, suFrontera: otra.fronteraCon(ctx.medida) };
@@ -77,7 +82,8 @@ const Encuentros = (() => {
         if (e.soltar) consecuencias.push({ tipo: "soltar", pueblo: otro, valor: e.soltar, celdas: suFrontera });
         if (e.animo) consecuencias.push({ tipo: "animo", pueblo: k, valor: e.animo });
         if (e.animoOtro) consecuencias.push({ tipo: "animo", pueblo: otro, valor: e.animoOtro });
-        P.proximo = año + P.ultimo.añosDe(R.esperaSeg) * (e.espera ?? 1);
+        proximo = año + P.ultimo.añosDe(R.esperaSeg) * (e.espera ?? 1);
+        rivalAbierto = false;
       }
       ef.sincronizar();
       const datos = especie ? A : V;
@@ -93,10 +99,18 @@ const Encuentros = (() => {
       };
     }
 
-    // Para el guardado y la interfaz: lo que lleva cada pueblo
-    const estado = () => pueblos.map(P => ({ especies: [...P.vistas], rival: P.rival, proximo: P.proximo, abierta: P.abierta ? P.abierta.decision.id : null }));
+    // Descarta sin elegir la decisión abierta del pueblo k (p. ej. si se extinguió); un encuentro con el rival descartado
+    // cuenta para el límite, pero no deja espera
+    function descartar(k) {
+      const P = pueblos[k];
+      if (P.abierta && !P.abierta.especie) rivalAbierto = false;
+      P.abierta = null;
+    }
 
-    return { revisar, elegir, estado };
+    // Para el guardado y la interfaz: lo que lleva cada pueblo
+    const estado = () => ({ rival, proximo, pueblos: pueblos.map(P => ({ especies: [...P.vistas], abierta: P.abierta ? P.abierta.decision.id : null })) });
+
+    return { revisar, elegir, descartar, estado };
   }
 
   return { crear };

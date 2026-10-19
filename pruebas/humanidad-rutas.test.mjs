@@ -51,12 +51,12 @@ test("los catálogos de rutas y encuentros son válidos", () => {
     assert.ok(r.nombre && r.porque && r.condicion, r.id);
     assert.ok(regiones.has(r.region), `${r.id}: región ${r.region}`);
     for (const q of r.requiere) assert.ok(descubrimientos.has(q) || rutaPorId.has(q), `${r.id} requiere ${q}, que no existe`);
-    assert.ok(caja(r.puerta) && caja(r.llegada), `${r.id}: cajas`);
-    // El destino cae en su caja de llegada y en su región; la llegada no toca la puerta
-    assert.ok(dentro(r.destino.lat, r.destino.lon, r.llegada), `${r.id}: destino fuera de la llegada`);
+    assert.ok(caja(r.puerta) && r.llegada.length > 0 && r.llegada.every(caja), `${r.id}: cajas`);
+    // El destino cae en una caja de llegada y en su región; la llegada no toca la puerta
+    assert.ok(r.llegada.some(c => dentro(r.destino.lat, r.destino.lon, c)), `${r.id}: destino fuera de la llegada`);
     assert.ok(regiones.get(r.region).cajas.some(c => dentro(r.destino.lat, r.destino.lon, c)), `${r.id}: destino fuera de su región`);
-    const [a, b, c, d] = r.puerta, [e, f, g, h] = r.llegada;
-    assert.ok(b < e || f < a || d < g || h < c, `${r.id}: la llegada toca la puerta`);
+    const [a, b, c, d] = r.puerta;
+    for (const [e, f, g, h] of r.llegada) assert.ok(b < e || f < a || d < g || h < c, `${r.id}: la llegada toca la puerta`);
     assert.ok(r.detalle.length <= 90, `${r.id}: detalle de ${r.detalle.length} caracteres`);
     assert.ok(r.efecto.perder > 0 && r.efecto.duracion > 0, r.id);
     assert.ok(r.etiquetas.length > 0 && r.etiquetas.includes("migrar"), r.id);
@@ -76,7 +76,8 @@ test("los catálogos de rutas y encuentros son válidos", () => {
     const ops = e.opciones.map(o => o.id);
     assert.equal(new Set(ops).size, ops.length);
     for (const o of e.opciones) {
-      assert.ok(o.texto && o.detalle && o.etiquetas.length > 0, o.id);
+      // (las de «Mezclarse» vienen de la especie)
+      assert.ok(o.texto && o.detalle && (o.etiquetas.length > 0 || o.efecto.herencia), o.id);
       assert.ok(o.detalle.length <= 90, `${o.id}: detalle de ${o.detalle.length} caracteres`);
       if (o.efecto.mods) Efectos.traducir(o.efecto.mods);
     }
@@ -85,7 +86,7 @@ test("los catálogos de rutas y encuentros son válidos", () => {
   assert.deepEqual(rival.opciones.map(o => o.id), ["compartir", "comerciar", "evitar", "presionar"]);
   assert.deepEqual(Object.keys(arcaicos.especies).sort(), HISTORIA.arcaicos.map(a => a.id).sort());
   for (const [id, e] of Object.entries(arcaicos.especies)) {
-    assert.ok(e.fuente, `${id} sin fuente`);
+    assert.ok(e.fuente && e.etiquetas.length > 0, `${id} sin fuente o sin etiquetas`);
     Efectos.traducir(e.herencia);
   }
   assert.equal(arcaicos.especies.neandertales.momento, "neandertales");
@@ -100,6 +101,23 @@ test("los catálogos de rutas y encuentros son válidos", () => {
   juntar(RUTAS); juntar(ENCUENTROS);
   assert.ok(textos.length > 60);
   for (const t of textos) assert.doesNotMatch(t, GORE);
+});
+
+test("en el mapa real, las puertas tienen tierra y cada llegada cae entera en la región de su ruta", () => {
+  const MUNDO = require("../poblacion/mundo.js");
+  const motor = Motor.crear(MUNDO, HISTORIA, { semilla: 1, pueblos: [{ origen: 0 }, { origen: 1 }] });
+  const region = motor.celdas.region;
+  for (const r of RUTAS) {
+    assert.ok(motor.celdasEnCajas([r.puerta]).length > 0, `${r.id}: puerta sin tierra`);
+    const llegada = motor.celdasEnCajas(r.llegada);
+    assert.ok(llegada.length > 0, `${r.id}: llegada sin tierra`);
+    const fuera = Array.from(llegada).filter(i => HISTORIA.regiones[region[i]]?.id !== r.region)
+      .map(i => `(${motor.celdas.lat[i]}, ${motor.celdas.lon[i]}) ${HISTORIA.regiones[region[i]]?.id}`);
+    assert.deepEqual(fuera, [], `${r.id}: celdas de llegada fuera de ${r.region}`);
+  }
+  // Llegar a Nueva Guinea también cierra Sahul
+  const sahul = rutaPorId.get("sahul");
+  assert.ok(motor.celdasEnCajas(sahul.llegada).includes(motor.celdaDe(-5, 141)));
 });
 
 test("las reglas de ánimo, rutas y encuentros", () => {
@@ -235,7 +253,7 @@ test("como mucho 3 rutas a la vez, en el orden del catálogo", () => {
   const juego = levante(), { motor } = juego;
   const celda = motor.celdaDe(30, 32);
   const puerta = [30, 30, 32, 32];
-  const catalogo = ["a", "b", "c", "d"].map(id => ({ ...rutaPorId.get("levante"), id, puerta, llegada: [-60, -50, 0, 1] }));
+  const catalogo = ["a", "b", "c", "d"].map(id => ({ ...rutaPorId.get("levante"), id, puerta, llegada: [[-60, -50, 0, 1]] }));
   const { efectos } = efectosQueAnotan(motor, 0);
   const rutas = Rutas.crear(catalogo, { motor, k: 0, historia: juego.historia, efectos });
   const dec = rutas.revisar(ctxDePrueba({ medida: medidaFalsa({ celdas: Int32Array.of(celda) }) }));
@@ -309,6 +327,7 @@ test("encuentro con arcaicos, una vez por especie", () => {
   assert.equal(dec.especie, "neandertales");
   assert.match(dec.titulo, /neandertales/);
   assert.deepEqual(dec.opciones.map(o => o.id), ["evitar", "mezclarse", "competir"]);
+  assert.deepEqual(dec.opciones[1].etiquetas, ["frio"]);
   // Abierta, la misma; elegirla deja la herencia para siempre y lo demás 5.000 años
   assert.equal(encuentros.revisar(0, ctx("neandertales"), null), dec);
   const r = encuentros.elegir(dec.id, "mezclarse", { saber: [0, 0] });
@@ -325,6 +344,7 @@ test("encuentro con arcaicos, una vez por especie", () => {
   const den = encuentros.revisar(0, ctx("denisovanos"), null);
   assert.equal(den.especie, "denisovanos");
   assert.equal(den.id, "encuentro-0-2");
+  assert.deepEqual(den.opciones[1].etiquetas, ["crecer"], "la herencia denisovana no es de frío");
   const r2 = encuentros.elegir(den.id, "competir", { saber: [0, 0] });
   assert.deepEqual(r2.consecuencias, [{ tipo: "animo", pueblo: 0, valor: -5 }]);
   assert.equal(r2.momento, null);
@@ -377,27 +397,44 @@ test("compartir da a cada uno el 15 % del saber del otro", () => {
   assert.throws(() => otro.encuentros.elegir("encuentro-1-1", "comerciar", { saber: [1, 1] }), /ninguna decisión abierta/);
 });
 
-test("como mucho 4 encuentros con el rival", () => {
+test("como mucho 4 encuentros con el rival en toda la partida, de a uno y separados", () => {
   const { encuentros, m } = vecinos();
-  // Un segundo de reloj = 100 años: uno cada 9.000 años como mucho
-  const ctx = año => ctxDePrueba({ año, medida: m[0] });
-  let año = -100000, n = 0;
-  const dec = encuentros.revisar(0, ctx(año), m[1]);
-  encuentros.elegir(dec.id, "evitar", { saber: [0, 0] });
-  n++;
-  // Tras evitar, la espera es el doble
-  assert.equal(encuentros.revisar(0, ctx(año + 17999), m[1]), null);
-  año += 18000;
-  for (; año < 0; año += 100) {
-    const d = encuentros.revisar(0, ctx(año), m[1]);
+  // Un segundo de reloj = 100 años: entre dos encuentros cualesquiera, al menos 9.000 años
+  const ctx = (k, año) => ctxDePrueba({ año, medida: m[k] });
+  const ver = (k, año) => encuentros.revisar(k, ctx(k, año), m[1 - k]);
+  const elegidos = [];
+  // El primero, del pueblo 0: mientras está abierto, el pueblo 1 no recibe otro
+  const d0 = ver(0, -100000);
+  assert.equal(ver(1, -100000), null, "dos abiertos a la vez");
+  encuentros.elegir(d0.id, "evitar", { saber: [0, 0] });
+  elegidos.push([0, -100000]);
+  // Tras «Evitar», la espera es el doble, también para el otro pueblo
+  assert.equal(ver(1, -82001), null);
+  assert.equal(ver(0, -82001), null);
+  // Se alternan: el que mira primero se lo lleva
+  for (let año = -82000; año < 0; año += 100) for (const k of [1, 0]) {
+    const d = ver(k, año);
     if (!d) continue;
-    n++;
+    elegidos.push([k, año]);
     encuentros.elegir(d.id, "comerciar", { saber: [10, 10] });
-    assert.equal(encuentros.revisar(0, ctx(año + 8999), m[1]), null, "antes de 90 s");
+    assert.equal(ver(1 - k, año + 8999), null, "antes de 90 s, el otro tampoco");
+    assert.equal(ver(k, año + 8999), null, "antes de 90 s");
   }
-  assert.equal(n, 4);
-  // El otro pueblo lleva su propia cuenta
-  assert.ok(encuentros.revisar(1, ctxDePrueba({ año: 0, medida: m[1] }), m[0]));
+  assert.deepEqual(elegidos, [[0, -100000], [1, -82000], [1, -73000], [1, -64000]]);
+  assert.equal(encuentros.estado().rival, 4);
+  // Llegado el límite, ninguno de los dos tiene más
+  assert.equal(ver(0, 0), null);
+  assert.equal(ver(1, 0), null);
+});
+
+test("descartar un encuentro con el rival deja abrir otro", () => {
+  const { encuentros, m } = vecinos();
+  const d = encuentros.revisar(0, ctxDePrueba({ medida: m[0] }), m[1]);
+  assert.equal(encuentros.revisar(1, ctxDePrueba({ medida: m[1] }), m[0]), null);
+  encuentros.descartar(0);
+  assert.throws(() => encuentros.elegir(d.id, "evitar", { saber: [0, 0] }), /ninguna decisión abierta/);
+  assert.equal(encuentros.revisar(1, ctxDePrueba({ medida: m[1] }), m[0]).id, "encuentro-1-1");
+  assert.equal(encuentros.estado().rival, 2);
 });
 
 test("encuentros: los arcaicos van antes que el rival y los errores se avisan", () => {
@@ -462,6 +499,16 @@ test("el ánimo baja con el hambre, se recupera y divide al pueblo bajo 20", () 
   assert.deepEqual(animo.revisar(gente(600), ctx(60000)), { dividido: false });
   animo.cambiar(-100);
   assert.equal(animo.valor(), 0);
+  // La parte que se va al dividirse no cuenta como hambre
+  const a3 = Animo.crear(REGLAS_HUMANIDAD.animo);
+  a3.revisar(gente(1000), ctx(0));
+  a3.cambiar(-41);
+  assert.deepEqual(a3.revisar(gente(1000), ctx(0)), { dividido: true });
+  assert.deepEqual(a3.revisar(gente(700), ctx(0)), { dividido: false });
+  assert.equal(a3.valor(), 40);
+  // …pero una caída del 20 % desde lo que quedó, sí
+  a3.revisar(gente(560), ctx(0));
+  assert.equal(a3.valor(), 30);
   // Exactamente en 20 no se divide; sin gente no cuenta caídas
   const a2 = Animo.crear(REGLAS_HUMANIDAD);
   a2.cambiar(-40);

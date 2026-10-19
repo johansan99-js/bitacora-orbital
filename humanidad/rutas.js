@@ -44,9 +44,9 @@ const Rutas = (() => {
   // reglas: REGLAS_HUMANIDAD (por defecto, la de datos/reglas.js)
   function crear(catalogo, { motor, k, historia, efectos, reglas = ReglasRef }) {
     const R = reglas.rutas, N = motor.celdas.ancho * motor.celdas.alto;
-    const mascara = caja => { const m = new Uint8Array(N); for (const i of motor.celdasEnCajas([caja])) m[i] = 1; return m; };
+    const mascara = cajas => { const m = new Uint8Array(N); for (const i of motor.celdasEnCajas(cajas)) m[i] = 1; return m; };
     const rutas = catalogo.map(r => {
-      const x = { r, puerta: mascara(r.puerta), llegada: mascara(r.llegada), llegadaCeldas: Array.from(motor.celdasEnCajas([r.llegada])),
+      const x = { r, puerta: mascara([r.puerta]), llegada: mascara(r.llegada), llegadaCeldas: Array.from(motor.celdasEnCajas(r.llegada)),
         mods: EfectosRef.traducir({ rumbo: { lat: r.destino.lat, lon: r.destino.lon, peso: R.peso }, migracion: R.migracion,
           ...(r.efecto.cruce ? { cruce: r.efecto.cruce } : {}) }) };
       x.condicion = compilar(r.condicion, motor, historia, r.id);
@@ -56,7 +56,7 @@ const Rutas = (() => {
     if (porId.size !== rutas.length) throw new Error("Hay rutas con el mismo id");
 
     // --- Estado ---
-    // tomadas y llegadas (con gente en su caja de llegada) ya no se ofrecen; vuelve: id → año desde el que se puede volver a ofrecer
+    // tomadas y llegadas (con gente en sus cajas de llegada) ya no se ofrecen; vuelve: id → año desde el que se puede volver a ofrecer
     const tomadas = new Set(), llegadas = new Set(), vuelve = new Map();
     let oferta = null, numero = 0, ultimo = null;
 

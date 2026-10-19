@@ -11,8 +11,8 @@ const REGLAS_HUMANIDAD = {
   // el rumbo hacia el destino y cuánto se multiplica la migración mientras dura; ánimo al tomarla (migración forzada)
   rutas: { ofrecer: 3, reofertaSeg: 60, peso: 6, migracion: 2, animo: -5 },
 
-  // Encuentros con el pueblo rival: como mucho `maxRival` por pueblo en la partida, y uno cada `esperaSeg` de reloj
-  // (el doble tras «Evitar»)
+  // Encuentros entre los dos pueblos guiados: como mucho `maxRival` en toda la partida (contando los de ambos), y entre dos
+  // cualesquiera al menos `esperaSeg` de reloj (el doble tras «Evitar»)
   encuentros: { maxRival: 4, esperaSeg: 90 }
 };
 if (typeof module !== "undefined") module.exports = REGLAS_HUMANIDAD;

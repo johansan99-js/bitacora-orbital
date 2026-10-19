@@ -1,6 +1,8 @@
 // Ánimo (cohesión) de un pueblo guiado de «Humanidad»: baja con el hambre, se recupera con el tiempo y, si cae mucho, el pueblo
 // se divide. Las demás subidas y bajadas (arte, rutas, encuentros) llegan como consecuencias que Juego pasa a cambiar().
-// No usa el DOM.
+// Las pérdidas buscadas (el `perder` de una ruta o de presionar, el `soltar` que sufre el otro al ser presionado) sí cuentan
+// como caída de la gente: solas no llegan al 20 % (como mucho un 10 % del total, o la mitad de la gente de una frontera), pero se
+// suman a las del hambre. La división sí se descuenta (ver revisar). No usa el DOM.
 const Animo = (() => {
   // reglas: REGLAS_HUMANIDAD.animo (o REGLAS_HUMANIDAD entera)
   function crear(reglas) {
@@ -34,7 +36,8 @@ const Animo = (() => {
       }
       if (valor >= R.inicial) minutos = 0;
       año = ctx.año;
-      if (valor < R.umbral) { valor = R.tras; return { dividido: true }; }
+      // Al dividirse, la parte que se va (soltarPueblo, después de esta revisión) no es hambre: el máximo pasa a ser lo que queda
+      if (valor < R.umbral) { valor = R.tras; maximo = total * (1 - R.parte); return { dividido: true }; }
       return { dividido: false };
     }
 
