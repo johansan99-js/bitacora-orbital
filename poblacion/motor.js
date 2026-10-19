@@ -700,8 +700,9 @@ const Motor = (() => {
     linaje[i] = Math.max(0, (linaje[i] * p - d) / pob[i]);
   }
   // Lo propio de cada pueblo en el paso: el saber que gana (todos con la gente de antes de las pérdidas) y sus pérdidas
+  // (el saber ganado solo se cuenta si la partida lo pidió con `saberGanado: true`)
   function pueblos(E, dt) {
-    for (const pb of E.pbs) ganarSaber(E, pb, dt);
+    if (E.conSaberGanado) for (const pb of E.pbs) ganarSaber(E, pb, dt);
     for (const pb of E.pbs) pueblo(E, pb, dt);
   }
   // Saber ganado por el pueblo (lo lee saberGanado; no cambia el saber del motor): crece con sus tuyos como el de recolectores
@@ -902,7 +903,10 @@ const Motor = (() => {
     if (k >= 0 && pbs.length === 1) return mult;
     for (let q = 0; q < 8; q++) {
       const j = vecinas[i * 8 + q];
-      if (j >= 0 && (k = dueñoDe(E, j)) >= 0 && pbs[k].mods.desplaza > mult) mult = pbs[k].mods.desplaza;
+      if (j >= 0 && (k = dueñoDe(E, j)) >= 0) {
+        if (pbs.length === 1) return pbs[0].mods.desplaza;   // con uno, el primero que se encuentra ya es el único
+        if (pbs[k].mods.desplaza > mult) mult = pbs[k].mods.desplaza;
+      }
     }
     return mult === -Infinity ? 1 : mult;
   }
@@ -1026,7 +1030,8 @@ const Motor = (() => {
       // Pueblos guiados (null en el modo Historia; uno en Tu pueblo): cada uno con sus tuyos y linaje por celda y su propio
       // azar para no tocar el de la partida. `cambiados`: las celdas que cambiaron de tipo de tierra en el paso
       // `bloqueando`: si algún pueblo tiene un `bloqueo` distinto de 0 (lo pone setModificadores)
-      pbs: null, cambiados: null, dueños: null, bloqueando: false,
+      // `conSaberGanado`: si se cuenta el saber ganado de cada pueblo (opciones.saberGanado; la demo Humanidad lo pide)
+      pbs: null, cambiados: null, dueños: null, bloqueando: false, conSaberGanado: opciones.saberGanado === true,
       // Mundo
       lat, lon, tierraL: Int32Array.from(tierra), costerasL: Int32Array.from(costeras), estructurales, soloFrio, vecinas, costa, bioma0, rio, humedo, gHielo,
       puente, region, domestica, areaT, fracFrio, latApta, cerrada, especie,
@@ -1107,12 +1112,12 @@ const Motor = (() => {
       // Gente que vive en celdas con algo de su linaje (más de 0,1 %)
       conLinaje() { let t = 0; const l = pb.linaje; for (let k = 0; k < tierra.length; k++) { const i = tierra[k]; if (l[i] > 0.001) t += pob[i]; } return t; },
       mayoria: i => pb.tuyos[i] > 0.5 * pob[i],
-      // Saber acumulado desde el inicio (ver ganarSaber)
+      // Saber acumulado desde el inicio (ver ganarSaber); siempre 0 si la partida no se creó con `saberGanado: true`
       saberGanado: () => pb.saberGanado,
       celdas: () => Int32Array.from(tierra.filter(i => pb.tuyos[i] > 0))
     }));
     // El pueblo k pierde esa fracción de su gente en cada celda (mueren), o solo en `celdas` si se dan; las celdas que quedan
-    // con menos de `minimo` se vacían
+    // con menos de `minimo` se vacían. `celdas` no debe repetir celdas (una repetida se golpearía dos veces)
     function perderPueblo(fraccion, k = 0, celdas = null) {
       const pb = E.pbs?.[k];
       if (!pb) return;
@@ -1122,7 +1127,7 @@ const Motor = (() => {
       contar(E);
     }
     // Esa fracción de los tuyos del pueblo k (en todas sus celdas o solo en `celdas`) pasa a la gente común: no muere nadie y el
-    // linaje no cambia. Después se asimila lo que quedó muy chico.
+    // linaje no cambia. Después se asimila lo que quedó muy chico. `celdas` no debe repetir celdas.
     function soltarPueblo(fraccion, k = 0, celdas = null) {
       const pb = E.pbs?.[k];
       if (!pb) return;
@@ -1134,6 +1139,7 @@ const Motor = (() => {
     }
     // En cada celda de `celdas` muere esa fracción de la gente común (la que no es de ningún pueblo guiado; a ellos los golpea
     // perderPueblo), con su parte del linaje de cada pueblo; las celdas que quedan con menos de `minimo` se vacían. Sin azar.
+    // `celdas` no debe repetir celdas (una repetida se golpearía dos veces).
     function golpear(celdas, fraccion) {
       for (const i of celdas) {
         const p = pob[i];
@@ -1153,7 +1159,8 @@ const Motor = (() => {
       listarHabitadas(E);
       contar(E);
     }
-    // Las celdas de tierra (las de `celdas.tierra`) cuyo centro cae en alguna de las cajas [latMin, latMax, lonMin, lonMax]
+    // Las celdas de tierra (las de `celdas.tierra`) cuyo centro cae en alguna de las cajas [latMin, latMax, lonMin, lonMax].
+    // Incluye las de los puentes de tierra aunque ahora estén bajo el mar.
     function celdasEnCajas(cajas) {
       return Int32Array.from(tierra.filter(i => enCajas(lat[i], lon[i], cajas)));
     }

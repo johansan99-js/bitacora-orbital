@@ -175,7 +175,7 @@ test("el rumbo lleva a tu pueblo hacia su destino", () => {
 
 test("saberGanado crece con la gente y no toca el saber del motor", () => {
   const jugar = leer => {
-    const m = Motor.crear(tira15(), solo(), { params: SIN_AZAR, pueblos: [{ origen: 0 }] });
+    const m = Motor.crear(tira15(), solo(), { params: SIN_AZAR, pueblos: [{ origen: 0 }], saberGanado: leer });
     const vistos = [];
     for (let s = 0; s < 50; s++) { m.avanzar(10); if (leer) vistos.push(m.pueblo().saberGanado()); }
     return { m, vistos };
@@ -184,13 +184,14 @@ test("saberGanado crece con la gente y no toca el saber del motor", () => {
   assert.ok(a.vistos[0] > 0);
   for (let s = 1; s < a.vistos.length; s++) assert.ok(a.vistos[s] > a.vistos[s - 1], `paso ${s}: ${a.vistos[s]} ≤ ${a.vistos[s - 1]}`);
   assert.deepEqual(new Uint8Array(a.m.celdas.saberRecolector.buffer), new Uint8Array(b.m.celdas.saberRecolector.buffer));
+  assert.equal(b.m.pueblo().saberGanado(), 0);   // sin la opción no se cuenta
   // La cuenta exacta en una celda que no cambia: sola, dt · ritmoRec · tuyos / 1e6 por paso; con una vecina habitada que no es
   // suya, el doble (conexionSaber = 1)
   const quieta = { ...SIN_AZAR, exploracion: 0, presion: 0, crecimiento: [0, 0, 0, 0, 0] };
   const isla = () => mundoDePrueba(["00000", "04440", "00000"]);
-  const aislada = Motor.crear(isla(), historiaDePrueba({ origenes: [{ nombre: "A", lat: 0, lon: -2, personas: 3000 }] }), { params: quieta, pueblos: [{ origen: 0 }] });
+  const aislada = Motor.crear(isla(), historiaDePrueba({ origenes: [{ nombre: "A", lat: 0, lon: -2, personas: 3000 }] }), { params: quieta, pueblos: [{ origen: 0 }], saberGanado: true });
   const vecina = Motor.crear(isla(), historiaDePrueba({ origenes: [{ nombre: "A", lat: 0, lon: -2, personas: 3000 }, { nombre: "B", lat: 0, lon: 0, personas: 500 }] }),
-    { params: quieta, pueblos: [{ origen: 0 }] });
+    { params: quieta, pueblos: [{ origen: 0 }], saberGanado: true });
   aislada.avanzar(100); vecina.avanzar(100);
   assert.ok(Math.abs(aislada.pueblo().saberGanado() - 0.3) < 1e-12, `${aislada.pueblo().saberGanado()}`);
   assert.ok(Math.abs(vecina.pueblo().saberGanado() - 0.6) < 1e-12, `${vecina.pueblo().saberGanado()}`);
