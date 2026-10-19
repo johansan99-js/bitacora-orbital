@@ -87,7 +87,7 @@ const Motor = (() => {
   // Así el navegador y Node las optimizan una sola vez para todas las partidas, que es mucho más rápido que repetirlas
   // como funciones internas de cada partida.
 
-  // Generador pseudoaleatorio con semilla (mulberry32); su estado vive en E.azar[0] (E.azarP[0] para lo propio de tu pueblo)
+  // Generador pseudoaleatorio con semilla (mulberry32); su estado vive en E.azar[0] (pb.azar[0] para lo propio de cada pueblo)
   const azar = E => sortear(E.azar);
   function sortear(st) {
     let t = st[0] = (st[0] + 0x6D2B79F5) >>> 0;
@@ -133,8 +133,8 @@ const Motor = (() => {
       }
     }
     const lista = primera ? E.tierraL : E.estructurales;   // la primera vez, todas
-    // Con tu pueblo, las celdas que cambian de tipo de tierra (de eso dependen sus modificadores por celda)
-    const cambiados = E.pb !== null && E.pb.conDonde ? E.pb.cambiados : null;
+    // Con pueblos guiados, las celdas que cambian de tipo de tierra (de eso dependen sus modificadores por celda)
+    const cambiados = E.pbs !== null && E.pbs.some(pb => pb.conDonde) ? E.cambiados : null;
     let nCambiados = 0;
     for (let t = 0; t < lista.length; t++) {
       const i = lista[t];
@@ -155,8 +155,8 @@ const Motor = (() => {
       if (costa[i]) k *= extraCosta;
       kRec[i] = k;
     }
-    // La aptitud y la capacidad de tu pueblo pueden depender del tipo de tierra (lo demás de una celda no cambia con el clima)
-    if (nCambiados > 0) precalcularMods(E, cambiados.subarray(0, nCambiados));
+    // La aptitud y la capacidad de cada pueblo pueden depender del tipo de tierra (lo demás de una celda no cambia con el clima)
+    if (nCambiados > 0) for (const pb of E.pbs) if (pb.conDonde) precalcularMods(E, pb, cambiados.subarray(0, nCambiados));
   }
 
   // --- Capacidad: personas que puede alimentar la celda i en la etapa e (s = saber de recolectores de quien la habita) ---
@@ -189,16 +189,21 @@ const Motor = (() => {
   // --- Gente: crecer, migrar y cruzar el mar ---
   function vaciar(E, i) {
     E.pob[i] = 0; E.innov[i] = 0; E.saber[i] = 0; E.sr[i] = 0; E.etapa[i] = VACIA; E.cambioHab = true;
-    if (E.pb) { E.pb.tuyos[i] = 0; E.pb.linaje[i] = 0; }
+    if (E.pbs !== null) for (const pb of E.pbs) { pb.tuyos[i] = 0; pb.linaje[i] = 0; }
   }
   // Crecimiento logístico exacto hacia la capacidad (estable con pasos largos). La capacidad queda en capHab para migrar.
-  // Con pueblo, la capacidad de las celdas donde es mayoría se multiplica por la suya, y el crecimiento de la celda se reparte
-  // entre los tuyos y los demás según su aptitud (con aptitud 1, en la misma proporción).
+  // Con pueblos guiados, la capacidad de las celdas donde uno es mayoría se multiplica por la suya, y el crecimiento de la
+  // celda se reparte entre los de cada pueblo y los demás según su aptitud (con aptitud 1, en la misma proporción). Con un
+  // solo pueblo (Tu pueblo) va en línea; con varios, por pueblo, y de paso se anota en E.dueños el de cada celda al empezar el
+  // paso (los cruces por mar lo usan).
   function crecer(E, dt) {
     const { P, pob, innov, sr, hab, capHab, expEtapa, base, kRec, cerrada, arc } = E, n = E.nHab, minimo = P.minimo;
-    const pb = E.pb, tuyos = pb ? pb.tuyos : null, apt = pb ? pb.apt : null, capM = pb ? pb.cap : null, sel = P.seleccion * dt;
+    const pbs = E.pbs, varios = pbs !== null && pbs.length > 1, pb = pbs !== null && !varios ? pbs[0] : null;
+    const tuyos = pb ? pb.tuyos : null, apt = pb ? pb.apt : null, capM = pb ? pb.cap : null, sel = P.seleccion * dt;
     const saberDesierto = P.saberDesierto, ancho = P.ancho, ocupaArcaico = P.ocupaArcaico;
     for (let e = 0; e < 5; e++) { const r = P.crecimiento[e] * E.natalidad; expEtapa[e] = Math.exp(-r * dt); }
+    const dueños = E.dueños;
+    if (varios) dueños.fill(-1);
     let ultA = NaN, ultPow = 1;
     for (let h = 0; h < n; h++) {
       const i = hab[h], p = pob[i];
@@ -207,7 +212,8 @@ const Motor = (() => {
       // La capacidad de recolectores (el caso más común) se calcula acá mismo; es la misma cuenta que en capacidad()
       let K = e !== RECOLECTORES ? capacidad(E, i, e, sr[i]) : base[i] <= 0 ? 0 :
         kRec[i] * ((cerrada[i] ? rampa(sr[i], saberDesierto, ancho) : 1) * (1 - ocupaArcaico * arc[i]));
-      if (tuyos !== null && tuyos[i] > 0.5 * p) K *= capM[i * 5 + e];
+      if (tuyos !== null) { if (tuyos[i] > 0.5 * p) K *= capM[i * 5 + e]; }
+      else if (varios) { const k = dueños[i] = dueñoDe(E, i, p); if (k >= 0) K *= pbs[k].cap[i * 5 + e]; }
       if (K <= 0) { vaciar(E, i); continue; }
       const q = K / (1 + ((K - p) / p) * expEtapa[e]);   // con r = 0 da q = p
       if (q < minimo) vaciar(E, i);
@@ -219,9 +225,27 @@ const Motor = (() => {
             if (a !== ultA) { ultA = a; ultPow = Math.pow(a, sel); }   // pocas aptitudes distintas: se repite casi siempre
             const t = Math.min(1, tuyos[i] / p), tw = t * ultPow; tuyos[i] = q * tw / (tw + 1 - t);
           }
-        }
+        } else if (varios) seleccionVarios(pbs, i, e, p, q, sel);
         pob[i] = q; capHab[i] = K;
       }
+    }
+  }
+  // Como la selección de crecer con varios pueblos: la parte t_k de cada uno pesa a_k^sel, y la de los demás, 1
+  function seleccionVarios(pbs, i, e, p, q, sel) {
+    let sumaT = 0, sumaTW = 0, todos1 = true;
+    for (let k = 0; k < pbs.length; k++) {
+      const pb = pbs[k], tu = pb.tuyos[i];
+      if (tu <= 0) continue;
+      const a = pb.apt[i * 5 + e], t = Math.min(1, tu / p), tw = a === 1 ? t : t * Math.pow(a, sel);
+      if (a !== 1) todos1 = false;
+      pb.tw = tw; sumaT += t; sumaTW += tw;
+    }
+    if (sumaT === 0) return;
+    const resto = Math.max(0, 1 - sumaT);
+    for (let k = 0; k < pbs.length; k++) {
+      const tuyos = pbs[k].tuyos;
+      if (tuyos[i] <= 0) continue;
+      tuyos[i] = todos1 ? Math.min(q, tuyos[i] * (q / p)) : q * pbs[k].tw / (sumaTW + resto);
     }
   }
   const pesoDe = (pob, K, j) => K <= 0 ? 0 : Math.max(K - pob[j], 0) + 0.01 * K;   // espacio libre más un poco (> 0 si K > 0)
@@ -315,15 +339,16 @@ const Motor = (() => {
       llegan[i] = 0; llegaS[i] = 0; aporte[i] = 0;
     }
   }
-  // Como migrar, con tu pueblo: de las celdas con tuyos reparte repartirConPueblo; en las demás (casi todas) es lo mismo que
-  // repartirConPueblo con t = 0, en línea (allí la poda vuelve a sumar los pesos, que sin poda da la misma suma): los que salen
-  // llevan el linaje de su celda. Al final, el linaje de cada destino es el promedio de los que estaban y los que llegan, y cada
-  // celda se asimila (asimilarCelda) apenas queda como termina el paso de migrar.
+  // Como migrar, con pueblos guiados: de las celdas con tuyos de alguno reparte repartirConPueblo; en las demás (casi todas)
+  // es lo mismo que repartirConPueblo sin tuyos, en línea (allí la poda vuelve a sumar los pesos, que sin poda da la misma
+  // suma): los que salen llevan el linaje de cada pueblo en su celda. Al final, el linaje de cada destino es el promedio de los
+  // que estaban y los que llegan, y cada celda se asimila (asimilarCelda) apenas queda como termina el paso de migrar.
   function migrarConPueblo(E, dt) {
-    const { P, pob, innov, sr, kRec, arc, apta, vecinas, hab, capHab, marca, etapaPropia, masc, limite, atractivo, pesos, salen, llegan, llegaS, aporte, traen, destinos, llegaL } = E;
+    const { P, pob, innov, sr, kRec, arc, apta, vecinas, hab, capHab, marca, etapaPropia, masc, limite, atractivo, pesos, salen, llegan, llegaS, aporte, traen, destinos } = E;
     const exploracion = P.exploracion, presion = P.presion, minimo = P.minimo, saberDesierto = P.saberDesierto, ancho = P.ancho, ocupaArcaico = P.ocupaArcaico;
     const { marcaEtapa, atractivoEtapa } = E, N = marca.length;
-    const n = E.nHab, pasoN = ++E.pasoN, { tuyos, linaje } = E.pb;
+    // Lo del primer pueblo va en línea (con uno solo, Tu pueblo, es todo); los demás, en bucles por pueblo
+    const n = E.nHab, pasoN = ++E.pasoN, pbs = E.pbs, np = pbs.length, { tuyos, linaje, llegaL } = pbs[0];
     let nDest = 0, ultX = NaN, ultE = 0;
     for (let h = 0; h < n; h++) {
       const i = hab[h], p = pob[i];
@@ -361,7 +386,7 @@ const Motor = (() => {
         suma += w;
         if (w < wMin) wMin = w;
       }
-      if (tuyos[i] > 0) { nDest = repartirConPueblo(E, i, p, sale, suma, wMin, nDest); continue; }
+      if (np === 1 ? tuyos[i] > 0 : conTuyos(pbs, i)) { nDest = repartirConPueblo(E, i, p, sale, suma, wMin, nDest); continue; }
       // La misma poda que podar (escrita aquí: llamarla deja sin optimizar `propia` dentro de esta función)
       if (sale * wMin / suma < minimo) {
         for (let k = 0; k < 8; k++) if (pesos[k] > 0 && sale * pesos[k] / suma < minimo) { suma -= pesos[k]; pesos[k] = 0; }
@@ -377,23 +402,32 @@ const Motor = (() => {
         llegan[j] += v;
         llegaS[j] += v * si;
         if (li !== 0) llegaL[j] += v * li;   // (sumar 0 no cambia nada)
+        for (let m = 1; m < np; m++) { const l = pbs[m].linaje[i]; if (l !== 0) pbs[m].llegaL[j] += v * l; }
         if (v > aporte[j]) { aporte[j] = v; traen[j] = aptas(apta, vi, j); }
       }
     }
     llegarConPueblo(E, n, nDest);
   }
+  function conTuyos(pbs, i) {
+    for (let k = 0; k < pbs.length; k++) if (pbs[k].tuyos[i] > 0) return true;
+    return false;
+  }
   // Segunda mitad de migrarConPueblo (aparte, para que las dos queden chicas y el navegador las optimice bien)
   function llegarConPueblo(E, n, nDest) {
-    const { P, pob, innov, sr, hab, salen, llegan, llegaS, aporte, destinos, salenT, llegaT, llegaL } = E, traen = E.traen;
-    const { tuyos, linaje } = E.pb, minimo = P.minimo, asimila = P.asimila;
+    const { P, pob, innov, sr, hab, salen, llegan, llegaS, aporte, destinos } = E, traen = E.traen, pbs = E.pbs, np = pbs.length;
+    const { tuyos, linaje, salenT, llegaT, llegaL } = pbs[0], minimo = P.minimo, asimila = P.asimila;
     // Primero se van, después llegan (cada celda solo mira lo suyo, así el orden no influye)
     for (let h = 0; h < n; h++) {
       const i = hab[h];
       if (salen[i] !== 0) {
         pob[i] -= salen[i]; salen[i] = 0; if (pob[i] <= 0) E.cambioHab = true;
         if (salenT[i] !== 0) { tuyos[i] -= salenT[i]; salenT[i] = 0; }
+        for (let k = 1; k < np; k++) { const pb = pbs[k]; if (pb.salenT[i] !== 0) { pb.tuyos[i] -= pb.salenT[i]; pb.salenT[i] = 0; } }
       }
-      if (tuyos[i] !== 0 && llegan[i] === 0) asimilarCelda(tuyos, pob, i, minimo, asimila);   // a los destinos, al llegar
+      if (llegan[i] === 0) {   // a los destinos, al llegar
+        if (tuyos[i] !== 0) asimilarCelda(tuyos, pob, i, minimo, asimila);
+        for (let k = 1; k < np; k++) if (pbs[k].tuyos[i] !== 0) asimilarCelda(pbs[k].tuyos, pob, i, minimo, asimila);
+      }
     }
     for (let d = 0; d < nDest; d++) {
       const i = destinos[d], l = llegan[i];
@@ -404,13 +438,22 @@ const Motor = (() => {
       const ant = Math.max(pob[i], 0), lL = llegaL[i];
       if (lL !== 0 || linaje[i] !== 0) { linaje[i] = Math.min(1, (linaje[i] * ant + lL) / (ant + l)); llegaL[i] = 0; }   // 0 y 0 da 0
       if (llegaT[i] !== 0) { tuyos[i] += llegaT[i]; llegaT[i] = 0; }
+      for (let k = 1; k < np; k++) llegarPueblo(pbs[k], i, ant, l);
       // Si los recién llegados son mayoría, traen su forma de vida (agricultores que desplazan a recolectores)
       if (l > pob[i]) innov[i] |= sinBloqueo(E, i, traen[i], ant + l);
       pob[i] += l;
       llegan[i] = 0; llegaS[i] = 0; aporte[i] = 0;
       if (tuyos[i] !== 0) asimilarCelda(tuyos, pob, i, minimo, asimila);
+      for (let k = 1; k < np; k++) if (pbs[k].tuyos[i] !== 0) asimilarCelda(pbs[k].tuyos, pob, i, minimo, asimila);
     }
-    E.pb.nTocadas = 0; E.pb.pasoT++;   // desde aquí, asimilar solo revisa las celdas que cambien (cruces y pérdidas)
+    // Desde aquí, asimilar solo revisa las celdas que cambien (cruces y pérdidas)
+    for (let k = 0; k < np; k++) { pbs[k].nTocadas = 0; pbs[k].pasoT++; }
+  }
+  // Lo mismo que llegarConPueblo hace en línea con el primer pueblo, para los demás
+  function llegarPueblo(pb, i, ant, l) {
+    const { tuyos, linaje, llegaL, llegaT } = pb, lL = llegaL[i];
+    if (lL !== 0 || linaje[i] !== 0) { linaje[i] = Math.min(1, (linaje[i] * ant + lL) / (ant + l)); llegaL[i] = 0; }
+    if (llegaT[i] !== 0) { tuyos[i] += llegaT[i]; llegaT[i] = 0; }
   }
   // Grupos de menos de `minimo` personas no se van: poda (en orden, como en migrar) las vecinas que recibirían menos.
   // Devuelve la suma de los pesos que quedan, sumada de nuevo para que dé 0 exacto si no queda ninguno (restando puede
@@ -421,47 +464,60 @@ const Motor = (() => {
     for (let k = 0; k < 8; k++) queda += pesos[k];
     return queda;
   }
-  // Emigración de una celda con tu pueblo en juego: de los que salen, la parte de los tuyos (la fracción t del inicio del paso)
-  // solo va a vecinas vacías o donde tu pueblo es mayoría (y, si los evita, sin arcaicos); los demás van como siempre. Todos
-  // llevan el linaje de su celda. Los tuyos que salen se multiplican por `migracion` (sin pasar de los que hay), y las vecinas
-  // más cerca del ecuador que la celda pesan `ecuador` veces más para ellos.
+  // Emigración de una celda con tuyos de algún pueblo: de los que salen, la parte de cada pueblo k (su fracción t_k del inicio
+  // del paso) solo va a vecinas vacías o donde k es mayoría (y, si los evita, sin arcaicos); los demás van como siempre. Todos
+  // llevan el linaje de cada pueblo en su celda. Los de k que salen se multiplican por su `migracion` (sin pasar de los que
+  // hay), y las vecinas más cerca del ecuador que la celda pesan su `ecuador` veces más para ellos.
   // Usa los pesos que migrar ya calculó en E.pesos (wMin, el menor); devuelve el nuevo largo de la lista de destinos.
   // La poda solo se hace si el grupo más chico no llega a `minimo` (si no, podar no quitaría nada y daría la misma suma).
   function repartirConPueblo(E, i, p, sale, suma, wMin, nDest) {
-    const { P, pob, innov, sr, apta, arc, vecinas, pesos, pesosT, salen, salenT, llegan, llegaS, llegaT, llegaL, aporte, traen, destinos } = E;
-    const { tuyos, linaje, mods } = E.pb, minimo = P.minimo, vi = innov[i], si = sr[i], li = linaje[i], evita = mods.evitaArcaicos;
-    const t = Math.min(1, tuyos[i] / p), saleO = sale * (1 - t), saleT = Math.min(tuyos[i], sale * t * mods.migracion);
-    const ecuador = mods.ecuador, latI = ecuador !== 1 ? Math.abs(E.lat[i]) : 0;
+    const { P, pob, innov, sr, apta, arc, vecinas, pesos, salen, llegan, llegaS, aporte, traen, destinos } = E, pbs = E.pbs, np = pbs.length;
+    const minimo = P.minimo, vi = innov[i], si = sr[i];
     // Una parte que en total no llega a `minimo` no se va: podar quitaría todas sus vecinas y daría 0, así que se salta sin
     // recorrerlas (el margen cubre el redondeo de sale · peso / suma, que con una sola vecina puede pasar de sale en un ulp).
     // Sus pesos quedan sin usar: solo se leen si esa parte sale.
     const casiMinimo = minimo * (1 - 1e-9);
-    let sumaT = 0, wMinT = Infinity;
-    if (saleT >= casiMinimo) for (let k = 0; k < 8; k++) {
-      pesosT[k] = 0;
-      if (pesos[k] <= 0) continue;
-      const j = vecinas[i * 8 + k];
-      if ((pob[j] <= 0 || tuyos[j] > 0.5 * pob[j]) && !(evita && arc[j] > 0)) {
-        const w = ecuador !== 1 && Math.abs(E.lat[j]) < latI ? pesos[k] * ecuador : pesos[k];
-        pesosT[k] = w; sumaT += w; if (w < wMinT) wMinT = w;
+    let sumaTs = 0, vaTs = 0;
+    for (let q = 0; q < np; q++) {
+      const pb = pbs[q], { tuyos, mods, pesosT } = pb;
+      pb.vaT = 0;
+      if (!(tuyos[i] > 0)) continue;
+      const evita = mods.evitaArcaicos, t = Math.min(1, tuyos[i] / p), saleT = Math.min(tuyos[i], sale * t * mods.migracion);
+      const ecuador = mods.ecuador, latI = ecuador !== 1 ? Math.abs(E.lat[i]) : 0;
+      sumaTs += t;
+      let sumaT = 0, wMinT = Infinity;
+      if (saleT >= casiMinimo) for (let k = 0; k < 8; k++) {
+        pesosT[k] = 0;
+        if (pesos[k] <= 0) continue;
+        const j = vecinas[i * 8 + k];
+        if ((pob[j] <= 0 || tuyos[j] > 0.5 * pob[j]) && !(evita && arc[j] > 0)) {
+          const w = ecuador !== 1 && Math.abs(E.lat[j]) < latI ? pesos[k] * ecuador : pesos[k];
+          pesosT[k] = w; sumaT += w; if (w < wMinT) wMinT = w;
+        }
       }
+      if (sumaT > 0 && saleT * wMinT / sumaT < minimo) sumaT = podar(pesosT, saleT, sumaT, minimo);
+      // Cada parte por su lado: si no le queda adónde ir, se queda
+      pb.sumaT = sumaT; pb.vaT = sumaT > 0 ? saleT : 0; vaTs += pb.vaT;
     }
-    // Cada parte por su lado: si no le queda adónde ir, se queda
-    let sumaO = suma > 0 && saleO >= casiMinimo ? (saleO * wMin / suma < minimo ? podar(pesos, saleO, suma, minimo) : suma) : 0;
-    if (sumaT > 0 && saleT * wMinT / sumaT < minimo) sumaT = podar(pesosT, saleT, sumaT, minimo);
-    const vaO = sumaO > 0 ? saleO : 0, vaT = sumaT > 0 ? saleT : 0;
-    if (vaO + vaT <= 0) return nDest;
-    salen[i] = vaO + vaT; salenT[i] = vaT;
+    const saleO = sale * (1 - Math.min(1, sumaTs));
+    const sumaO = suma > 0 && saleO >= casiMinimo ? (saleO * wMin / suma < minimo ? podar(pesos, saleO, suma, minimo) : suma) : 0;
+    const vaO = sumaO > 0 ? saleO : 0;
+    if (vaO + vaTs <= 0) return nDest;
+    salen[i] = vaO + vaTs;
+    for (let q = 0; q < np; q++) pbs[q].salenT[i] = pbs[q].vaT;
     for (let k = 0; k < 8; k++) {
-      const vO = vaO > 0 && pesos[k] > 0 ? vaO * pesos[k] / sumaO : 0, vT = vaT > 0 && pesosT[k] > 0 ? vaT * pesosT[k] / sumaT : 0;
-      const v = vO + vT;
+      let v = vaO > 0 && pesos[k] > 0 ? vaO * pesos[k] / sumaO : 0;
+      for (let q = 0; q < np; q++) {
+        const pb = pbs[q], vaT = pb.vaT;
+        pb.vT = vaT > 0 && pb.pesosT[k] > 0 ? vaT * pb.pesosT[k] / pb.sumaT : 0;
+        v += pb.vT;
+      }
       if (v <= 0) continue;
       const j = vecinas[i * 8 + k];
       if (llegan[j] === 0) destinos[nDest++] = j;
       llegan[j] += v;
       llegaS[j] += v * si;
-      llegaT[j] += vT;
-      llegaL[j] += v * li;
+      for (let q = 0; q < np; q++) { const pb = pbs[q]; pb.llegaT[j] += pb.vT; pb.llegaL[j] += v * pb.linaje[i]; }
       if (v > aporte[j]) { aporte[j] = v; traen[j] = aptas(apta, vi, j); }
     }
     return nDest;
@@ -475,17 +531,20 @@ const Motor = (() => {
     if (tu < Math.max(minimo, asimila * pob[i])) tuyos[i] = 0;
   }
   // migrarConPueblo deja todas las celdas asimiladas; después solo cambian los tuyos o la gente de las celdas de los cruces por
-  // mar y de las pérdidas de tu pueblo, que se anotan con `tocar` y se revisan al final del paso
+  // mar y de las pérdidas de cada pueblo, que se anotan con `tocar` (cada pueblo las suyas) y se revisan al final del paso
   function tocar(pb, i) {
     if (pb.sello[i] === pb.pasoT) return;
     pb.sello[i] = pb.pasoT;
     pb.tocadas[pb.nTocadas++] = i;
   }
   function asimilar(E) {
-    const pb = E.pb, { tuyos, tocadas } = pb, minimo = E.P.minimo, asimila = E.P.asimila;
-    for (let t = 0; t < pb.nTocadas; t++) asimilarCelda(tuyos, E.pob, tocadas[t], minimo, asimila);
-    pb.nTocadas = 0;
-    pb.pasoT++;
+    const minimo = E.P.minimo, asimila = E.P.asimila;
+    for (const pb of E.pbs) {
+      const { tuyos, tocadas } = pb;
+      for (let t = 0; t < pb.nTocadas; t++) asimilarCelda(tuyos, E.pob, tocadas[t], minimo, asimila);
+      pb.nTocadas = 0;
+      pb.pasoT++;
+    }
   }
   // Tierra habitable alcanzable cruzando hasta `alcance` celdas de agua (sin contar la costa de partida)
   // (st: el estado del generador con que se sortea la candidata)
@@ -518,9 +577,10 @@ const Motor = (() => {
     return Int32Array.from(tierraVista);
   }
   function cruzarMar(E, dt) {
-    const { P, pob, innov, sr, costerasL } = E, cruceMult = E.cruceMult, pb = E.pb;
-    // Cruces propios de tu pueblo: la tasa extra sobre la de cada costa (0 = ninguno)
-    const extra = pb !== null && pb.mods.cruce > 1 ? pb.mods.cruce - 1 : 0;
+    const { P, pob, innov, sr, costerasL } = E, cruceMult = E.cruceMult, pbs = E.pbs;
+    // Cruces propios de algún pueblo: la tasa extra sobre la de cada costa (pb.extra; 0 = ninguno)
+    let extras = false;
+    if (pbs !== null) for (const pb of pbs) { pb.extra = pb.mods.cruce > 1 ? pb.mods.cruce - 1 : 0; if (pb.extra > 0) extras = true; }
     let ultX = NaN, ultP = 0;
     for (let c = 0; c < costerasL.length; c++) {
       const i = costerasL[c];
@@ -533,19 +593,33 @@ const Motor = (() => {
         const j = destinoPorMar(E, i, P.alcance[nivel], E.azar);
         if (j >= 0) {
           const grupo = Math.min(Math.max(pob[i] * 0.05, 2 * P.minimo), 500, pob[i] / 2);
-          if (pb) { llevarPorMar(E, i, j, grupo, grupo * Math.min(1, pb.tuyos[i] / pob[i])); tocar(pb, i); tocar(pb, j); }
+          if (pbs !== null) llevarPorMar(E, i, j, grupo, -1);
           desembarcar(E, i, j, grupo);
         }
       }
-      // Con su propio azar, así el del resto del mundo no cambia
-      if (extra > 0 && pb.tuyos[i] > 0.5 * pob[i] && sortear(E.azarP) < probPor(P.cruce[nivel] * compuerta * cruceMult * extra, dt)) {
-        const j = destinoPorMar(E, i, P.alcance[nivel], E.azarP);
-        if (j < 0) continue;
-        const tu = pb.tuyos[i], grupo = Math.min(Math.max(tu * 0.05, 2 * P.minimo), 500, tu / 2);   // solo tuyos
-        llevarPorMar(E, i, j, grupo, grupo); tocar(pb, i); tocar(pb, j);
-        desembarcar(E, i, j, grupo);
+      // Con el azar de su pueblo, así el del resto del mundo no cambia. Solo cruza el pueblo que es mayoría en la costa
+      if (extras) for (let k = 0; k < pbs.length; k++) {
+        const pb = pbs[k];
+        if (!(pb.extra > 0 && pb.tuyos[i] > 0.5 * pob[i])) continue;
+        if (sortear(pb.azar) < probPor(P.cruce[nivel] * compuerta * cruceMult * pb.extra, dt)) {
+          const j = destinoPorMar(E, i, P.alcance[nivel], pb.azar);
+          if (j < 0) break;
+          // Como al migrar, no van adonde otro pueblo era mayoría al empezar el paso
+          const d = pbs.length > 1 ? E.dueños[j] : -1;
+          if (d >= 0 && d !== k) break;
+          const tu = pb.tuyos[i], grupo = Math.min(Math.max(tu * 0.05, 2 * P.minimo), 500, tu / 2);   // solo tuyos
+          llevarPorMar(E, i, j, grupo, k);
+          desembarcar(E, i, j, grupo);
+        }
+        break;
       }
     }
+  }
+  // El pueblo guiado que es mayoría en la celda i (como mucho uno), −1 si ninguno (p: la gente con la que se mira)
+  function dueñoDe(E, i, p = E.pob[i]) {
+    const pbs = E.pbs;
+    for (let k = 0; k < pbs.length; k++) if (pbs[k].tuyos[i] > 0.5 * p) return k;
+    return -1;
   }
   // El grupo deja la costa i y llega a j con su saber y sus innovaciones
   function desembarcar(E, i, j, grupo) {
@@ -553,19 +627,27 @@ const Motor = (() => {
     pob[i] -= grupo;
     if (pob[j] <= 0) { innov[j] = 0; sr[j] = sr[i]; E.cambioHab = true; } else sr[j] = Math.max(sr[j], sr[i]);
     const bits = aptas(apta, innov[i], j);   // el contacto también lleva las innovaciones
-    innov[j] |= E.pb ? sinBloqueo(E, j, bits, Math.max(pob[j], 0) + grupo) : bits;
+    innov[j] |= E.pbs !== null ? sinBloqueo(E, j, bits, Math.max(pob[j], 0) + grupo) : bits;
     pob[j] += grupo;
   }
 
-  // El grupo que cruza el mar lleva gT tuyos y el linaje de su celda (antes de mover a la gente)
-  function llevarPorMar(E, i, j, grupo, gT) {
-    const { pob } = E, { tuyos, linaje } = E.pb, ant = Math.max(pob[j], 0);
-    linaje[j] = Math.min(1, (linaje[j] * ant + grupo * linaje[i]) / (ant + grupo));
-    tuyos[i] -= gT;
-    tuyos[j] += gT;
+  // El grupo que cruza el mar lleva el linaje de cada pueblo en su celda y, de cada pueblo, su parte de los tuyos de la celda
+  // (solo: el pueblo cuyo grupo cruza solo, con todo el grupo; −1 si es de la celda). Como al migrar, los de un pueblo no
+  // llegan como suyos donde otro era mayoría al empezar el paso: se van, pero al desembarcar son de los demás. Antes de mover
+  // a la gente; las celdas quedan por asimilar.
+  function llevarPorMar(E, i, j, grupo, solo) {
+    const { pob } = E, pbs = E.pbs, ant = Math.max(pob[j], 0), dueño = pbs.length > 1 ? E.dueños[j] : -1;
+    for (let k = 0; k < pbs.length; k++) {
+      const pb = pbs[k], { tuyos, linaje } = pb;
+      const gT = solo >= 0 ? (k === solo ? grupo : 0) : grupo * Math.min(1, tuyos[i] / pob[i]);
+      linaje[j] = Math.min(1, (linaje[j] * ant + grupo * linaje[i]) / (ant + grupo));
+      tuyos[i] -= gT;
+      if (dueño < 0 || dueño === k) tuyos[j] += gT;
+      tocar(pb, i); tocar(pb, j);
+    }
   }
 
-  // --- Tu pueblo: modificadores de sus decisiones y rasgos ---
+  // --- Pueblos guiados: modificadores de sus decisiones y rasgos ---
   // Una celda cumple un `donde` si cumple todas sus claves (e: la etapa con la que se la mira)
   function cumple(E, d, i, e) {
     const b = E.bio[i];
@@ -584,8 +666,8 @@ const Motor = (() => {
   // Producto de la aptitud y de la capacidad de cada celda de `lista` en cada etapa (posición i·5 + etapa), para no evaluar
   // los `donde` en cada paso
   // Una lista vacía da 1 en todas partes, y una sin `etapas` da lo mismo en las cuatro etapas: se calcula una sola vez
-  function precalcularMods(E, lista) {
-    const { apt, cap, mods } = E.pb;
+  function precalcularMods(E, pb, lista) {
+    const { apt, cap, mods } = pb;
     for (const [tabla, entradas] of [[apt, mods.aptitud], [cap, mods.capacidad]]) {
       const porEtapa = entradas.some(x => x.donde.etapas);
       for (let t = 0; t < lista.length; t++) {
@@ -595,18 +677,21 @@ const Motor = (() => {
       }
     }
   }
-  // Mueren d de los tuyos de la celda i; los muertos se llevan su linaje completo. Una celda que queda con menos de
+  // Mueren d de los tuyos de pb en la celda i; los muertos se llevan su linaje completo. Una celda que queda con menos de
   // `minimo` personas se vacía.
-  function morir(E, i, d) {
-    const { pob } = E, { tuyos, linaje } = E.pb, p = pob[i];
-    tocar(E.pb, i);
+  function morir(E, pb, i, d) {
+    const { pob } = E, { tuyos, linaje } = pb, p = pob[i];
+    tocar(pb, i);
     tuyos[i] -= d; pob[i] -= d;
     if (pob[i] < E.P.minimo) { vaciar(E, i); return; }
     linaje[i] = Math.max(0, (linaje[i] * p - d) / pob[i]);
   }
-  // Pérdidas propias de tu pueblo en las celdas donde es mayoría: la competencia con arcaicos vecinos y las epidemias urbanas
-  function pueblo(E, dt) {
-    const { pob, innov, arc, vecinas, hab } = E, { tuyos, mods } = E.pb, n = E.nHab;
+  // Pérdidas propias de cada pueblo en las celdas donde es mayoría: la competencia con arcaicos vecinos y las epidemias urbanas
+  function pueblos(E, dt) {
+    for (const pb of E.pbs) pueblo(E, pb, dt);
+  }
+  function pueblo(E, pb, dt) {
+    const { pob, innov, arc, vecinas, hab } = E, { tuyos, mods } = pb, n = E.nHab;
     const fA = probPor(mods.perdidaArcaicos, dt), fE = probPor(mods.epidemia, dt);
     if (fA <= 0 && fE <= 0) return;
     for (let h = 0; h < n; h++) {
@@ -615,11 +700,15 @@ const Motor = (() => {
       let queda = 1;
       if (fE > 0 && etapaDe(innov[i]) >= URBANA) queda *= 1 - fE;
       if (fA > 0) for (let k = 0; k < 8; k++) { const j = vecinas[i * 8 + k]; if (j >= 0 && arc[j] > 0) { queda *= 1 - fA; break; } }
-      if (queda < 1) morir(E, i, tuyos[i] * (1 - queda));
+      if (queda < 1) morir(E, pb, i, tuyos[i] * (1 - queda));
     }
   }
-  // Los bits de `bloqueo` no entran en una celda donde tu pueblo es mayoría (p: la gente de la celda con los que llegan)
-  const sinBloqueo = (E, i, bits, p) => E.pb.tuyos[i] > 0.5 * p ? bits & ~E.pb.mods.bloqueo : bits;
+  // Los bits de `bloqueo` de un pueblo no entran en una celda donde es mayoría (p: la gente de la celda con los que llegan)
+  const sinBloqueo = (E, i, bits, p) => bits & ~bloqueoEn(E, i, p);
+  function bloqueoEn(E, i, p) {
+    const k = dueñoDe(E, i, p);
+    return k >= 0 ? E.pbs[k].mods.bloqueo : 0;
+  }
 
   // --- Hitos ---
   function hito(E, id, i) {
@@ -672,16 +761,16 @@ const Motor = (() => {
     const fracInd = E.total > 0 ? E.totalIndustrial / E.total : 0;
     const dtRec = dt * P.ritmoRec, difRec = probPor(P.difRec, dt), holoceno = E.año >= historia.holoceno;
     const difSaber = probPor(P.difusionSaber * 1, dt), difSaberEscrito = probPor(P.difusionSaber * P.contagioEscritura, dt);
-    const tuyos = E.pb !== null && E.pb.mods.bloqueo ? E.pb.tuyos : null, bloqueo = tuyos !== null ? E.pb.mods.bloqueo : 0;
+    const bloqueando = E.pbs !== null && E.pbs.some(pb => pb.mods.bloqueo !== 0);
     // Solo las celdas habitadas (las vacías ya quedaron como VACIA al listarlas)
     const n = E.nHab;
     for (let h = 0; h < n; h++) {
       const i = hab[h], p = pob[i];
       let v = innov[i];
       const apta = E.apta[i] === 1;
-      // Donde tu pueblo es mayoría, los bits bloqueados que la celda no tiene cuentan como si ya los tuviera para no ganarlos
-      // (pero no para lo que depende de ellos)
-      const bloq = tuyos !== null && tuyos[i] > 0.5 * p ? bloqueo & ~v : 0;
+      // Donde un pueblo guiado es mayoría, los bits que bloquea y la celda no tiene cuentan como si ya los tuviera para no
+      // ganarlos (pero no para lo que depende de ellos)
+      const bloq = bloqueando ? bloqueoEn(E, i, p) & ~v : 0;
       // Saber de recolectores: crece con la gente y sube hacia el de las vecinas cuando es mayor.
       // De paso se juntan las innovaciones de las vecinas habitadas (para el contagio) y el saber de las agrícolas.
       let s = sr[i] + dtRec * (p / 1e6), sumaR = 0, nR = 0, union = 0, sumaS = 0, nS = 0;
@@ -748,8 +837,8 @@ const Motor = (() => {
   // --- Humanos arcaicos: se retiran donde el saber de recolectores de nuestra especie (en la celda o sus vecinas) supera el suyo ---
   function desplazar(E, dt) {
     const { P, historia, pob, sr, arc, vecinas, especie, ocupadas, arcInicial } = E;
-    // Tu pueblo puede desplazarlos más rápido (o más lento) donde la celda o una vecina es mayoría suya
-    const tuyos = E.pb !== null && E.pb.mods.desplaza !== 1 ? E.pb.tuyos : null, multT = tuyos !== null ? E.pb.mods.desplaza : 1;
+    // Un pueblo guiado puede desplazarlos más rápido (o más lento) donde la celda o una vecina es mayoría suya
+    const desplazando = E.pbs !== null && E.pbs.some(pb => pb.mods.desplaza !== 1);
     // `ocupadas`: las celdas que todavía ocupan, en su orden (una celda que se libera no vuelve)
     let n = 0;
     for (let t = 0; t < E.nOcupadas; t++) {
@@ -759,11 +848,7 @@ const Motor = (() => {
       for (let k = 0; k < 8; k++) { const j = vecinas[i * 8 + k]; if (j >= 0 && pob[j] > 0 && sr[j] > s) s = sr[j]; }
       const ventaja = rampa(s, P.saberArcaico, P.ancho);
       if (ventaja > 0) {
-        let mult = 1;
-        if (tuyos !== null) {
-          if (tuyos[i] > 0.5 * pob[i]) mult = multT;
-          else for (let k = 0; k < 8; k++) { const j = vecinas[i * 8 + k]; if (j >= 0 && tuyos[j] > 0.5 * pob[j]) { mult = multT; break; } }
-        }
+        const mult = desplazando ? multDesplaza(E, i) : 1;
         arc[i] *= Math.exp(-P.desplaza * ventaja * dt * mult); if (arc[i] < 0.01) arc[i] = 0;
       }
       if (arc[i] > 0) ocupadas[n++] = i;
@@ -778,17 +863,25 @@ const Motor = (() => {
     });
   }
 
+  // El `desplaza` del pueblo que es mayoría en la celda i o, si ninguno, del primero que lo es en una vecina (1 si ninguno)
+  function multDesplaza(E, i) {
+    const vecinas = E.vecinas, pbs = E.pbs;
+    let k = dueñoDe(E, i);
+    for (let q = 0; k < 0 && q < 8; q++) { const j = vecinas[i * 8 + q]; if (j >= 0) k = dueñoDe(E, j); }
+    return k >= 0 ? pbs[k].mods.desplaza : 1;
+  }
+
   // --- Paso del tiempo ---
   function paso(E, dt) {
     E.año += dt;
     actualizarClima(E);
     crecer(E, dt);
-    if (E.pb !== null) migrarConPueblo(E, dt); else migrar(E, dt);
+    if (E.pbs !== null) migrarConPueblo(E, dt); else migrar(E, dt);
     cruzarMar(E, dt);
     listarHabitadas(E);
     innovar(E, dt);
     desplazar(E, dt);
-    if (E.pb !== null) { pueblo(E, dt); asimilar(E); }
+    if (E.pbs !== null) { pueblos(E, dt); asimilar(E); }
     contar(E);
     revisarHitos(E);
   }
@@ -889,8 +982,9 @@ const Motor = (() => {
       P, historia, natalidad: opciones.natalidad ?? 1, glacial: opciones.intensidadGlacial ?? 1,
       conPuentes: opciones.puentesDeTierra ?? true, cruceMult: opciones.cruceDeMar ?? 1,
       azar: new Uint32Array([semilla]),
-      // Tu pueblo (null en el modo Historia): tuyos y linaje por celda, y su propio azar para no tocar el de la partida
-      pb: null, azarP: null, salenT: null, llegaT: null, llegaL: null, pesosT: new Float64Array(8),
+      // Pueblos guiados (null en el modo Historia; uno en Tu pueblo): cada uno con sus tuyos y linaje por celda y su propio
+      // azar para no tocar el de la partida. `cambiados`: las celdas que cambiaron de tipo de tierra en el paso
+      pbs: null, cambiados: null, dueños: null,
       // Mundo
       lat, lon, tierraL: Int32Array.from(tierra), costerasL: Int32Array.from(costeras), estructurales, soloFrio, vecinas, costa, bioma0, rio, humedo, gHielo,
       puente, region, domestica, areaT, fracFrio, latApta, cerrada, especie,
@@ -933,58 +1027,73 @@ const Motor = (() => {
 
     actualizarClima(E);
     for (const o of historia.origenes) pob[celdaDe(o.lat, o.lon)] += o.personas;
-    if (opciones.pueblo) {
-      const o = historia.origenes[opciones.pueblo.origen];
-      if (!o) throw new Error(`No hay origen ${opciones.pueblo.origen} para tu pueblo`);
-      // mods: los modificadores de tus decisiones y rasgos; apt y cap, sus productos por celda y etapa (ver precalcularMods);
-      // conDonde: si alguno depende de la celda
-      E.pb = { tuyos: new Float64Array(N), linaje: new Float32Array(N), mods: MODS_NEUTROS, apt: new Float32Array(5 * N).fill(1), cap: new Float32Array(5 * N).fill(1), conDonde: false, cambiados: new Int32Array(N),
-        tocadas: new Int32Array(N), nTocadas: 0, sello: new Int32Array(N).fill(-1), pasoT: 0 };
-      E.azarP = new Uint32Array([(semilla ^ 0x9e3779b9) >>> 0]);
-      E.salenT = new Float64Array(N); E.llegaT = new Float64Array(N); E.llegaL = new Float64Array(N);
-      const i = celdaDe(o.lat, o.lon);
-      E.pb.tuyos[i] = o.personas;
-      E.pb.linaje[i] = o.personas / pob[i];   // 1, salvo que otro origen empiece en la misma celda
+    // `pueblo: { origen }` es lo mismo que `pueblos: [{ origen }]`
+    const guiados = opciones.pueblos ?? (opciones.pueblo ? [opciones.pueblo] : []);
+    if (guiados.length) {
+      E.pbs = guiados.map(({ origen }, k) => {
+        const o = historia.origenes[origen];
+        if (!o) throw new Error(`No hay origen ${origen} para tu pueblo`);
+        if (guiados.findIndex(g => g.origen === origen) !== k) throw new Error("Dos pueblos guiados no pueden tener el mismo origen");
+        // mods: los modificadores de sus decisiones y rasgos; apt y cap, sus productos por celda y etapa (ver precalcularMods);
+        // conDonde: si alguno depende de la celda; azar: el primero, como siempre en Tu pueblo, y los demás, otros derivados de la
+        // semilla. Lo demás es lo que cada paso usa por pueblo (asimilar, migrar, cruzar el mar), preasignado aquí
+        const pb = { indice: k, tuyos: new Float64Array(N), linaje: new Float32Array(N), mods: MODS_NEUTROS,
+          apt: new Float32Array(5 * N).fill(1), cap: new Float32Array(5 * N).fill(1), conDonde: false,
+          azar: new Uint32Array([k === 0 ? (semilla ^ 0x9e3779b9) >>> 0 : (semilla ^ (0x9e3779b9 + k * 0x85ebca6b)) >>> 0]),
+          tocadas: new Int32Array(N), nTocadas: 0, sello: new Int32Array(N).fill(-1), pasoT: 0,
+          salenT: new Float64Array(N), llegaT: new Float64Array(N), llegaL: new Float64Array(N), pesosT: new Float64Array(8),
+          sumaT: 0, vaT: 0, vT: 0, tw: 0, extra: 0 };
+        const i = celdaDe(o.lat, o.lon);
+        pb.tuyos[i] = o.personas;
+        pb.linaje[i] = o.personas / pob[i];   // 1, salvo que otro origen empiece en la misma celda
+        return pb;
+      });
+      E.cambiados = new Int32Array(N);
+      E.dueños = new Int8Array(N).fill(-1);
     }
     for (const i of tierra) etapa[i] = pob[i] > 0 ? RECOLECTORES : VACIA;
     listarHabitadas(E);
     contar(E);
     E.empezoConGente = E.total > 0;
 
-    // Tu pueblo visto desde afuera: los arreglos por celda y sus cuentas
-    const pueblo = E.pb && {
-      tuyos: E.pb.tuyos, linaje: E.pb.linaje,
-      total() { let t = 0; const tu = E.pb.tuyos; for (let k = 0; k < tierra.length; k++) t += tu[tierra[k]]; return t; },
-      // Personas "equivalentes" que descienden de tu pueblo
-      herencia() { let t = 0; const l = E.pb.linaje; for (let k = 0; k < tierra.length; k++) { const i = tierra[k]; t += l[i] * pob[i]; } return t; },
-      // Gente que vive en celdas con algo de tu linaje (más de 0,1 %)
-      conLinaje() { let t = 0; const l = E.pb.linaje; for (let k = 0; k < tierra.length; k++) { const i = tierra[k]; if (l[i] > 0.001) t += pob[i]; } return t; },
-      mayoria: i => E.pb.tuyos[i] > 0.5 * pob[i],
-      celdas: () => Int32Array.from(tierra.filter(i => E.pb.tuyos[i] > 0))
-    };
-    // Tu pueblo pierde esa fracción de su gente en cada celda (mueren); las celdas que quedan con menos de `minimo` se vacían
-    function perderPueblo(fraccion) {
-      if (!E.pb) return;
-      const tu = E.pb.tuyos;
-      for (const i of tierra) if (tu[i] > 0) morir(E, i, tu[i] * fraccion);
+    // Cada pueblo guiado visto desde afuera: los arreglos por celda y sus cuentas
+    const vistas = (E.pbs ?? []).map(pb => ({
+      indice: pb.indice, tuyos: pb.tuyos, linaje: pb.linaje,
+      total() { let t = 0; const tu = pb.tuyos; for (let k = 0; k < tierra.length; k++) t += tu[tierra[k]]; return t; },
+      // Personas "equivalentes" que descienden de este pueblo
+      herencia() { let t = 0; const l = pb.linaje; for (let k = 0; k < tierra.length; k++) { const i = tierra[k]; t += l[i] * pob[i]; } return t; },
+      // Gente que vive en celdas con algo de su linaje (más de 0,1 %)
+      conLinaje() { let t = 0; const l = pb.linaje; for (let k = 0; k < tierra.length; k++) { const i = tierra[k]; if (l[i] > 0.001) t += pob[i]; } return t; },
+      mayoria: i => pb.tuyos[i] > 0.5 * pob[i],
+      celdas: () => Int32Array.from(tierra.filter(i => pb.tuyos[i] > 0))
+    }));
+    // El pueblo k pierde esa fracción de su gente en cada celda (mueren); las celdas que quedan con menos de `minimo` se vacían
+    function perderPueblo(fraccion, k = 0) {
+      const pb = E.pbs?.[k];
+      if (!pb) return;
+      const tu = pb.tuyos;
+      for (const i of tierra) if (tu[i] > 0) morir(E, pb, i, tu[i] * fraccion);
       listarHabitadas(E);
       contar(E);
     }
-    // Reemplaza los modificadores de tu pueblo (los que falten, neutros)
-    function setModificadores(mods) {
-      if (!E.pb) return;
-      const antes = E.pb.mods, m = E.pb.mods = { ...MODS_NEUTROS, ...mods };
-      E.pb.conDonde = m.aptitud.length > 0 || m.capacidad.length > 0;
+    // Reemplaza los modificadores del pueblo k (los que falten, neutros)
+    function setModificadores(mods, k = 0) {
+      const pb = E.pbs?.[k];
+      if (!pb) return;
+      const antes = pb.mods, m = pb.mods = { ...MODS_NEUTROS, ...mods };
+      pb.conDonde = m.aptitud.length > 0 || m.capacidad.length > 0;
       // Las tablas por celda solo dependen de las listas de aptitud y capacidad (y del tipo de tierra, que actualizarClima
       // sigue): si traen las mismas entradas, ya están al día
       const igual = (x, y) => x.length === y.length && x.every((e, k) => e === y[k]);
-      if (!igual(m.aptitud, antes.aptitud) || !igual(m.capacidad, antes.capacidad)) precalcularMods(E, E.tierraL);
+      if (!igual(m.aptitud, antes.aptitud) || !igual(m.capacidad, antes.capacidad)) precalcularMods(E, pb, E.tierraL);
     }
 
     return {
       semilla,
       avanzar,
-      pueblo: () => pueblo || null,
+      // Una vista por pueblo guiado, en el orden de `pueblos` ([] en el modo Historia); pueblo(), la del primero (Tu pueblo)
+      pueblos: () => vistas.slice(),
+      pueblo: () => vistas[0] ?? null,
       perderPueblo,
       setModificadores,
       año: () => E.año,
