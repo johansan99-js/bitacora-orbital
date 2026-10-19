@@ -1,0 +1,471 @@
+// «Humanidad»: rutas de migración, encuentros (arcaicos y rival) y ánimo.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { require, mundoDePrueba, historiaDePrueba, SIN_AZAR, tira, medidaFalsa, ctxDePrueba } from "./humanidad-ayuda.mjs";
+const Motor = require("../poblacion/motor.js");
+const Efectos = require("../poblacion/efectos.js");
+const HISTORIA = require("../poblacion/datos.js");
+const Medidas = require("../humanidad/medidas.js");
+const DESCUBRIMIENTOS = require("../humanidad/datos/descubrimientos.js");
+const RUTAS = require("../humanidad/datos/rutas.js");
+const ENCUENTROS = require("../humanidad/datos/encuentros.js");
+const REGLAS_HUMANIDAD = require("../humanidad/datos/reglas.js");
+const Rutas = require("../humanidad/rutas.js");
+const Encuentros = require("../humanidad/encuentros.js");
+const Animo = require("../humanidad/animo.js");
+const rutaPorId = new Map(RUTAS.map(r => [r.id, r]));
+
+// Un mundo de tierra de 3 × 8 celdas en (lat, lon) de su esquina noroeste, con dos pueblos guiados
+function mundoEn(latNorte, lonOeste, origenes, extra = {}) {
+  const historia = historiaDePrueba({ origenes: origenes.map(([lat, lon], k) => ({ nombre: `O${k}`, lat, lon, personas: 3000 })), ...extra });
+  const motor = Motor.crear(mundoDePrueba(["44444444", "44444444", "44444444"], { latNorte, lonOeste }), historia,
+    { semilla: 5, params: SIN_AZAR, pueblos: [{ origen: 0 }, { origen: 1 }] });
+  return { motor, historia };
+}
+// Junto al Sinaí: latitudes 32, 30, 28 y longitudes 28…42 (la puerta del Levante y su llegada, en Siria)
+const levante = (extra = {}) => mundoEn(33, 27, [[30, 32], [28, 40]], extra);
+// Efectos que recuerdan lo último que mandaron al motor
+function efectosQueAnotan(motor, k) {
+  const anotado = { mods: null };
+  const efectos = Efectos.crear({ aplicar: mods => { anotado.mods = mods; motor.setModificadores(mods, k); } });
+  return { efectos, anotado };
+}
+function rutasDe({ motor, historia }, k = 0) {
+  const { efectos, anotado } = efectosQueAnotan(motor, k);
+  return { rutas: Rutas.crear(RUTAS, { motor, k, historia, efectos }), efectos, anotado };
+}
+const en = (motor, ...puntos) => medidaFalsa({ celdas: Int32Array.from(puntos.map(([la, lo]) => motor.celdaDe(la, lo))) });
+const GORE = /sangr|masacr|matanz|cadáver|degoll|tortur/i;
+
+// --- Catálogos y reglas ---
+
+test("los catálogos de rutas y encuentros son válidos", () => {
+  const ids = RUTAS.map(r => r.id);
+  assert.equal(new Set(ids).size, ids.length, "ids de ruta repetidos");
+  assert.deepEqual(ids, ["levante", "arabia", "europa", "asia_sur", "asia_oriental", "sahul", "beringia", "america"]);
+  const regiones = new Map(HISTORIA.regiones.map(r => [r.id, r]));
+  const descubrimientos = new Set(DESCUBRIMIENTOS.nodos.map(n => n.id));
+  const caja = c => c.length === 4 && c[0] < c[1] && c[2] < c[3];
+  const dentro = (la, lo, [a, b, c, d]) => la >= a && la <= b && lo >= c && lo <= d;
+  for (const r of RUTAS) {
+    assert.ok(r.nombre && r.porque && r.condicion, r.id);
+    assert.ok(regiones.has(r.region), `${r.id}: región ${r.region}`);
+    for (const q of r.requiere) assert.ok(descubrimientos.has(q) || rutaPorId.has(q), `${r.id} requiere ${q}, que no existe`);
+    assert.ok(caja(r.puerta) && caja(r.llegada), `${r.id}: cajas`);
+    // El destino cae en su caja de llegada y en su región; la llegada no toca la puerta
+    assert.ok(dentro(r.destino.lat, r.destino.lon, r.llegada), `${r.id}: destino fuera de la llegada`);
+    assert.ok(regiones.get(r.region).cajas.some(c => dentro(r.destino.lat, r.destino.lon, c)), `${r.id}: destino fuera de su región`);
+    const [a, b, c, d] = r.puerta, [e, f, g, h] = r.llegada;
+    assert.ok(b < e || f < a || d < g || h < c, `${r.id}: la llegada toca la puerta`);
+    assert.ok(r.detalle.length <= 90, `${r.id}: detalle de ${r.detalle.length} caracteres`);
+    assert.ok(r.efecto.perder > 0 && r.efecto.duracion > 0, r.id);
+    assert.ok(r.etiquetas.length > 0 && r.etiquetas.includes("migrar"), r.id);
+    assert.ok(r.real.texto && typeof r.real.fuente === "string" && r.real.fuente.length > 0, `${r.id} sin fuente`);
+    assert.ok(r.real.fecha === null || (r.real.fecha.length === 2 && r.real.fecha[0] <= r.real.fecha[1]), `${r.id}: fecha`);
+    assert.ok(r.momento === undefined || typeof r.momento === "string", r.id);
+  }
+  assert.deepEqual(rutaPorId.get("sahul").requiere, ["canoas"]);
+  assert.deepEqual(rutaPorId.get("beringia").requiere, ["aguja"]);
+  assert.deepEqual(RUTAS.filter(r => r.momento).map(r => [r.id, r.momento]),
+    [["levante", "salida_africa"], ["arabia", "salida_africa"], ["sahul", "sahul"], ["america", "america"]]);
+  // Encuentros: opciones únicas, detalles cortos, fuentes, una herencia por especie de la historia real
+  const { arcaicos, rival } = ENCUENTROS;
+  for (const e of [arcaicos, rival]) {
+    assert.ok(e.titulo && e.texto && e.porque, e.titulo);
+    assert.ok(e.real.texto && e.real.fuente, `${e.titulo} sin fuente`);
+    const ops = e.opciones.map(o => o.id);
+    assert.equal(new Set(ops).size, ops.length);
+    for (const o of e.opciones) {
+      assert.ok(o.texto && o.detalle && o.etiquetas.length > 0, o.id);
+      assert.ok(o.detalle.length <= 90, `${o.id}: detalle de ${o.detalle.length} caracteres`);
+      if (o.efecto.mods) Efectos.traducir(o.efecto.mods);
+    }
+  }
+  assert.deepEqual(arcaicos.opciones.map(o => o.id), ["evitar", "mezclarse", "competir"]);
+  assert.deepEqual(rival.opciones.map(o => o.id), ["compartir", "comerciar", "evitar", "presionar"]);
+  assert.deepEqual(Object.keys(arcaicos.especies).sort(), HISTORIA.arcaicos.map(a => a.id).sort());
+  for (const [id, e] of Object.entries(arcaicos.especies)) {
+    assert.ok(e.fuente, `${id} sin fuente`);
+    Efectos.traducir(e.herencia);
+  }
+  assert.equal(arcaicos.especies.neandertales.momento, "neandertales");
+  // Los textos de los arcaicos son los de Tu pueblo
+  const PUEBLO = require("../poblacion/pueblo-datos.js");
+  const base = PUEBLO.momentos.find(m => m.id === "encuentro");
+  assert.equal(arcaicos.texto, base.texto);
+  assert.equal(arcaicos.real.fuente, base.real.fuente);
+  // Sin gore en ningún texto
+  const textos = [];
+  const juntar = x => { if (typeof x === "string") textos.push(x); else if (x && typeof x === "object") Object.values(x).forEach(juntar); };
+  juntar(RUTAS); juntar(ENCUENTROS);
+  assert.ok(textos.length > 60);
+  for (const t of textos) assert.doesNotMatch(t, GORE);
+});
+
+test("las reglas de ánimo, rutas y encuentros", () => {
+  const { animo, rutas, encuentros } = REGLAS_HUMANIDAD;
+  for (const [k, v] of Object.entries({ inicial: 60, max: 100, umbral: 20, tras: 40, parte: 0.3, caidaHambre: 0.2, hambre: -10, recupera: 2 }))
+    assert.equal(animo[k], v, `animo.${k}`);
+  assert.equal(animo.recuperaSeg, 60);
+  assert.equal(rutas.reofertaSeg, 60);
+  assert.equal(rutas.ofrecer, 3);
+  assert.equal(rutas.peso, 6);
+  assert.equal(rutas.migracion, 2);
+  assert.equal(rutas.animo, -5);
+  assert.equal(encuentros.maxRival, 4);
+  assert.equal(encuentros.esperaSeg, 90);
+});
+
+// --- Rutas ---
+
+test("una ruta se ofrece al llegar a su puerta y trae «Moverse solo»", () => {
+  const juego = levante(), { motor } = juego;
+  const { rutas } = rutasDe(juego);
+  // Fuera de toda puerta, nada
+  assert.equal(rutas.revisar(ctxDePrueba({ medida: en(motor, [28, 40]) })), null);
+  const ctx = ctxDePrueba({ año: -120000, medida: en(motor, [30, 32]) });
+  const dec = rutas.revisar(ctx);
+  assert.deepEqual(dec.opciones.map(o => o.id), ["levante", "solo"]);
+  assert.equal(dec.tipo, "ruta");
+  assert.equal(dec.pueblo, 0);
+  assert.equal(dec.id, "ruta-0-1");
+  assert.equal(dec.año, -120000);
+  assert.ok(dec.titulo && dec.texto);
+  const [lev, solo] = dec.opciones;
+  assert.equal(lev.texto, rutaPorId.get("levante").nombre);
+  assert.ok(lev.detalle.startsWith(rutaPorId.get("levante").detalle));
+  assert.ok(lev.condicion && lev.detalle.endsWith(lev.condicion), "la condición va en el detalle");
+  assert.deepEqual(lev.etiquetas, ["migrar"]);
+  assert.equal(solo.texto, "Moverse solo");
+  // Con la oferta abierta, revisar devuelve la misma
+  assert.equal(rutas.revisar(ctx), dec);
+  // El rival lleva su número
+  assert.equal(rutasDe(juego, 1).rutas.revisar(ctx).id, "ruta-1-1");
+});
+
+test("Sahul pide canoas", () => {
+  // Junto a Sunda: latitudes 2, 0, −2 y longitudes 106…120
+  const juego = mundoEn(3, 105, [[0, 110], [-2, 118]]), { motor } = juego;
+  const medida = en(motor, [0, 110]);
+  assert.equal(rutasDe(juego).rutas.revisar(ctxDePrueba({ medida })), null);
+  assert.equal(rutasDe(juego).rutas.revisar(ctxDePrueba({ medida, hechos: new Set(["anzuelos", "aguja"]) })), null);
+  const dec = rutasDe(juego).rutas.revisar(ctxDePrueba({ medida, hechos: new Set(["canoas"]) }));
+  assert.deepEqual(dec.opciones.map(o => o.id), ["sahul", "solo"]);
+});
+
+test("tomar una ruta pone el rumbo y lo quita al vencer", () => {
+  const juego = levante(), { motor } = juego;
+  const { rutas, efectos, anotado } = rutasDe(juego);
+  const ctx = ctxDePrueba({ año: -120000, medida: en(motor, [30, 32]) });
+  const dec = rutas.revisar(ctx);
+  const r = rutas.elegir(dec.id, "levante");
+  const L = rutaPorId.get("levante");
+  // El rumbo, la migración y su plazo
+  assert.deepEqual(anotado.mods.rumbo, { lat: 33, lon: 38, peso: 6 });
+  assert.equal(anotado.mods.migracion, 2);
+  assert.equal(anotado.mods.cruce, 1);
+  assert.deepEqual(efectos.activos(), [{ id: 1, origen: "ruta:levante", hasta: -115000 }]);
+  // Lo que Juego aplica y la tarjeta
+  assert.deepEqual(r.consecuencias, [{ tipo: "perder", pueblo: 0, valor: 0.05 }, { tipo: "animo", pueblo: 0, valor: -5 }]);
+  assert.equal(r.momento, "salida_africa");
+  assert.equal(r.comparacion.tu.año, -120000);
+  assert.ok(r.comparacion.tu.texto.includes(L.nombre));
+  assert.deepEqual(r.comparacion.real, L.real);
+  assert.equal(r.comparacion.porque, L.porque);
+  // Tomada, no se vuelve a ofrecer
+  assert.equal(rutas.revisar(ctxDePrueba({ año: -100000, medida: en(motor, [30, 32]) })), null);
+  // Al vencer, el motor vuelve a no tener rumbo
+  efectos.vencer(-115001);
+  efectos.sincronizar();
+  assert.deepEqual(anotado.mods.rumbo, { lat: 33, lon: 38, peso: 6 });
+  efectos.vencer(-115000);
+  efectos.sincronizar();
+  assert.equal(anotado.mods.rumbo, null);
+  assert.equal(anotado.mods.migracion, 1);
+  // Arabia trae su cruce de mar
+  const arabia = mundoEn(15, 37, [[12, 40], [10, 50]]);
+  const ra = rutasDe(arabia);
+  const da = ra.rutas.revisar(ctxDePrueba({ medida: en(arabia.motor, [12, 40]) }));
+  assert.deepEqual(da.opciones.map(o => o.id), ["arabia", "solo"]);
+  ra.rutas.elegir(da.id, "arabia");
+  assert.equal(ra.anotado.mods.cruce, 3);
+});
+
+test("moverse solo no tiene efecto", () => {
+  const juego = levante(), { motor } = juego;
+  const { rutas, efectos, anotado } = rutasDe(juego);
+  const dec = rutas.revisar(ctxDePrueba({ medida: en(motor, [30, 32]) }));
+  const r = rutas.elegir(dec.id, "solo");
+  assert.deepEqual(r, { comparacion: null, consecuencias: [], momento: null });
+  assert.deepEqual(efectos.activos(), []);
+  assert.equal(anotado.mods, null);
+  assert.throws(() => rutas.elegir(dec.id, "solo"), /ninguna oferta/);
+});
+
+test("una ruta rechazada vuelve tras 60 s de reloj", () => {
+  const juego = levante(), { motor } = juego;
+  const { rutas } = rutasDe(juego);
+  const ctx = año => ctxDePrueba({ año, medida: en(motor, [30, 32]), añosDe: s => s * 100 });
+  const dec = rutas.revisar(ctx(-120000));
+  rutas.elegir(dec.id, "solo");
+  assert.equal(rutas.revisar(ctx(-120000)), null);
+  assert.equal(rutas.revisar(ctx(-114001)), null);
+  const otra = rutas.revisar(ctx(-114000));
+  assert.deepEqual(otra.opciones.map(o => o.id), ["levante", "solo"]);
+  assert.equal(otra.id, "ruta-0-2");
+});
+
+test("una ruta se cierra al llegar a su destino, aunque no se haya tomado", () => {
+  const juego = levante(), { motor } = juego;
+  const { rutas } = rutasDe(juego);
+  // Una celda en la puerta y otra ya en Siria (su caja de llegada): ya no se ofrece, ni aunque la gente de Siria se vaya
+  assert.equal(rutas.revisar(ctxDePrueba({ medida: en(motor, [30, 32], [32, 38]) })), null);
+  assert.equal(rutas.revisar(ctxDePrueba({ medida: en(motor, [30, 32]) })), null);
+  assert.deepEqual(rutas.estado(), { tomadas: [], llegadas: ["levante"], ofertas: [] });
+  // Una oferta abierta cuya ruta se cerró se descarta
+  const otras = rutasDe(juego).rutas;
+  const dec = otras.revisar(ctxDePrueba({ medida: en(motor, [30, 32]) }));
+  assert.ok(dec);
+  assert.equal(otras.revisar(ctxDePrueba({ medida: en(motor, [30, 32], [32, 38]) })), null);
+  assert.throws(() => otras.elegir(dec.id, "levante"), /ninguna oferta/);
+});
+
+test("como mucho 3 rutas a la vez, en el orden del catálogo", () => {
+  // Una celda en cada una de cuatro puertas (de mentira: las cajas no tocan la tira)
+  const juego = levante(), { motor } = juego;
+  const celda = motor.celdaDe(30, 32);
+  const puerta = [30, 30, 32, 32];
+  const catalogo = ["a", "b", "c", "d"].map(id => ({ ...rutaPorId.get("levante"), id, puerta, llegada: [-60, -50, 0, 1] }));
+  const { efectos } = efectosQueAnotan(motor, 0);
+  const rutas = Rutas.crear(catalogo, { motor, k: 0, historia: juego.historia, efectos });
+  const dec = rutas.revisar(ctxDePrueba({ medida: medidaFalsa({ celdas: Int32Array.of(celda) }) }));
+  assert.deepEqual(dec.opciones.map(o => o.id), ["a", "b", "c", "solo"]);
+  // Tomar una deja fuera a las otras de esa oferta hasta la reoferta, y la cuarta aparece sola
+  rutas.elegir(dec.id, "b");
+  const dec2 = rutas.revisar(ctxDePrueba({ medida: medidaFalsa({ celdas: Int32Array.of(celda) }) }));
+  assert.deepEqual(dec2.opciones.map(o => o.id), ["d", "solo"]);
+});
+
+test("la condición cambia con el clima", () => {
+  const cond = nivel => {
+    const juego = mundoEn(15, 37, [[12, 40], [10, 50]], { nivelMar: [[-1e7, nivel], [3000, nivel]] });
+    const dec = rutasDe(juego).rutas.revisar(ctxDePrueba({ medida: en(juego.motor, [12, 40]) }));
+    return dec.opciones[0].condicion;
+  };
+  assert.equal(cond(-80), "El mar está 80 m más bajo que hoy.");
+  assert.equal(cond(-35.4), "El mar está 35 m más bajo que hoy.");
+  assert.equal(cond(0), "El mar está 0 m más bajo que hoy.");
+  // Datos de sí o no: el Sahara húmedo y un puente de tierra
+  const sahara = humedo => {
+    const juego = levante({ humedos: { cajas: [], tramos: humedo ? [[-1e7, 3000]] : [] } });
+    return rutasDe(juego).rutas.revisar(ctxDePrueba({ medida: en(juego.motor, [30, 32]) })).opciones[0].condicion;
+  };
+  assert.match(sahara(true), /Sahara está verde/);
+  assert.match(sahara(false), /Sahara está seco/);
+  // Beringia (con ropa cosida): puente abierto con el mar bajo, cerrado con el mar de hoy
+  const beringia = nivel => {
+    const juego = mundoEn(67, 159, [[64, 164], [62, 172]], { nivelMar: [[-1e7, nivel], [3000, nivel]],
+      puentes: [{ id: "beringia", nombre: "Beringia", umbral: -50, bioma: 2, cajas: [[60, 72, 165, 180]] }] });
+    return rutasDe(juego).rutas.revisar(ctxDePrueba({ medida: en(juego.motor, [64, 164]), hechos: new Set(["aguja"]) })).opciones[0].condicion;
+  };
+  assert.equal(beringia(-100), "El puente de Beringia está abierto.");
+  assert.equal(beringia(0), "El puente de Beringia está bajo el mar.");
+  assert.throws(() => Rutas.crear([{ ...rutaPorId.get("arabia"), condicion: "{magia}" }],
+    { motor: levante().motor, k: 0, historia: historiaDePrueba(), efectos: Efectos.crear({ aplicar: () => {} }) }), /magia/);
+});
+
+test("elegir con un id viejo o una opción que no existe lanza", () => {
+  const juego = levante(), { motor } = juego;
+  const { rutas } = rutasDe(juego);
+  assert.throws(() => rutas.elegir("ruta-0-1", "levante"), /ninguna oferta/);
+  const dec = rutas.revisar(ctxDePrueba({ medida: en(motor, [30, 32]) }));
+  assert.throws(() => rutas.elegir(dec.id, "sahul"), /no tiene la opción/);
+  assert.throws(() => rutas.elegir("ruta-0-9", "levante"), /no es la oferta abierta/);
+});
+
+// --- Encuentros ---
+
+// La tira con los dos pueblos guiados juntos (en −2 y 0) y gente común lejos
+function vecinos() {
+  const historia = historiaDePrueba({ origenes: [{ nombre: "A", lat: 0, lon: -2, personas: 3000 }, { nombre: "B", lat: 0, lon: 0, personas: 3000 },
+    { nombre: "C", lat: 0, lon: 8, personas: 3000 }] });
+  const motor = Motor.crear(tira(), historia, { semilla: 7, params: SIN_AZAR, pueblos: [{ origen: 0 }, { origen: 1 }] });
+  const e = [0, 1].map(k => efectosQueAnotan(motor, k));
+  const conArcaicos = { ...historia, arcaicos: [{ id: "neandertales", nombre: "Neandertales", hito: null, cajas: [] },
+    { id: "denisovanos", nombre: "Denisovanos", hito: null, cajas: [] }] };
+  const encuentros = Encuentros.crear(ENCUENTROS, { motor, historia: conArcaicos, efectos: e.map(x => x.efectos) });
+  const m = [0, 1].map(k => Medidas.crear(motor, historia, k).medir());
+  return { motor, historia, encuentros, e, m };
+}
+
+test("encuentro con arcaicos, una vez por especie", () => {
+  const { encuentros, e } = vecinos();
+  const ctx = (arcaicoVecino, año = -60000) => ctxDePrueba({ año, medida: medidaFalsa({ arcaicoVecino }) });
+  assert.equal(encuentros.revisar(0, ctx(null), null), null);
+  const dec = encuentros.revisar(0, ctx("neandertales"), null);
+  assert.equal(dec.tipo, "encuentro");
+  assert.equal(dec.id, "encuentro-0-1");
+  assert.equal(dec.pueblo, 0);
+  assert.equal(dec.especie, "neandertales");
+  assert.match(dec.titulo, /neandertales/);
+  assert.deepEqual(dec.opciones.map(o => o.id), ["evitar", "mezclarse", "competir"]);
+  // Abierta, la misma; elegirla deja la herencia para siempre y lo demás 5.000 años
+  assert.equal(encuentros.revisar(0, ctx("neandertales"), null), dec);
+  const r = encuentros.elegir(dec.id, "mezclarse", { saber: [0, 0] });
+  assert.deepEqual(r.consecuencias, []);
+  assert.equal(r.momento, "neandertales");
+  assert.deepEqual(r.comparacion.real, ENCUENTROS.arcaicos.real);
+  assert.deepEqual(e[0].efectos.activos().map(a => [a.origen, a.hasta]), [["encuentro:mezclarse", -55000], ["herencia:neandertales", Infinity]]);
+  assert.equal(e[0].anotado.mods.desplaza, 0.5);
+  assert.equal(e[0].anotado.mods.aptitud.length, 1);
+  assert.equal(e[0].anotado.mods.aptitud[0].valor, 1.15);
+  assert.equal(e[1].anotado.mods, null, "el otro pueblo no cambia");
+  // La misma especie no vuelve; otra especie sí, y el otro pueblo tiene sus propios encuentros
+  assert.equal(encuentros.revisar(0, ctx("neandertales", -40000), null), null);
+  const den = encuentros.revisar(0, ctx("denisovanos"), null);
+  assert.equal(den.especie, "denisovanos");
+  assert.equal(den.id, "encuentro-0-2");
+  const r2 = encuentros.elegir(den.id, "competir", { saber: [0, 0] });
+  assert.deepEqual(r2.consecuencias, [{ tipo: "animo", pueblo: 0, valor: -5 }]);
+  assert.equal(r2.momento, null);
+  assert.equal(e[0].anotado.mods.perdidaArcaicos, 0.0005);
+  assert.equal(encuentros.revisar(1, ctx("neandertales"), null).id, "encuentro-1-1");
+  // Evitar: los esquiva y les gana tierra más despacio
+  const v = vecinos();
+  const d3 = v.encuentros.revisar(0, ctx("denisovanos"), null);
+  v.encuentros.elegir(d3.id, "evitar", { saber: [0, 0] });
+  assert.equal(v.e[0].anotado.mods.evitaArcaicos, true);
+  assert.deepEqual(v.e[0].anotado.mods.aptitud, []);
+});
+
+test("presionar suelta gente del otro solo en la frontera", () => {
+  const { motor, encuentros, m } = vecinos();
+  const ctx = ctxDePrueba({ medida: m[0] });
+  const dec = encuentros.revisar(0, ctx, m[1]);
+  assert.equal(dec.tipo, "encuentro");
+  assert.equal(dec.especie, undefined);
+  assert.deepEqual(dec.opciones.map(o => o.id), ["compartir", "comerciar", "evitar", "presionar"]);
+  const r = encuentros.elegir(dec.id, "presionar", { saber: [10, 10] });
+  const celdas = Int32Array.of(motor.celdaDe(0, 0));
+  assert.deepEqual(r.consecuencias, [
+    { tipo: "perder", pueblo: 0, valor: 0.05 },
+    { tipo: "soltar", pueblo: 1, valor: 0.5, celdas },
+    { tipo: "animo", pueblo: 1, valor: -10 }
+  ]);
+  assert.deepEqual(r.comparacion.real, ENCUENTROS.rival.real);
+  // Sin frontera no hay encuentro con el rival
+  const lejos = vecinos();
+  assert.equal(lejos.encuentros.revisar(0, ctxDePrueba({ medida: medidaFalsa() }), lejos.m[1]), null);
+});
+
+test("compartir da a cada uno el 15 % del saber del otro", () => {
+  const { encuentros, m } = vecinos();
+  const dec = encuentros.revisar(0, ctxDePrueba({ medida: m[0] }), m[1]);
+  const r = encuentros.elegir(dec.id, "compartir", { saber: [100, 40] });
+  const cerca = (a, b) => Math.abs(a - b) < 1e-12;
+  const saber = r.consecuencias.filter(c => c.tipo === "saber");
+  assert.equal(saber.length, 2);
+  assert.ok(cerca(saber.find(c => c.pueblo === 0).valor, 6));
+  assert.ok(cerca(saber.find(c => c.pueblo === 1).valor, 15));
+  assert.deepEqual(r.consecuencias.filter(c => c.tipo === "animo"), [{ tipo: "animo", pueblo: 0, valor: 5 }, { tipo: "animo", pueblo: 1, valor: 5 }]);
+  // Comerciar: solo tú, con un 5 % de tu saber
+  const otro = vecinos();
+  const d2 = otro.encuentros.revisar(1, ctxDePrueba({ medida: otro.m[1] }), otro.m[0]);
+  assert.equal(d2.id, "encuentro-1-1");
+  assert.deepEqual(otro.encuentros.elegir(d2.id, "comerciar", { saber: [100, 40] }).consecuencias,
+    [{ tipo: "saber", pueblo: 1, valor: 2 }, { tipo: "animo", pueblo: 1, valor: 10 }]);
+  assert.throws(() => otro.encuentros.elegir("encuentro-1-1", "comerciar", { saber: [1, 1] }), /ninguna decisión abierta/);
+});
+
+test("como mucho 4 encuentros con el rival", () => {
+  const { encuentros, m } = vecinos();
+  // Un segundo de reloj = 100 años: uno cada 9.000 años como mucho
+  const ctx = año => ctxDePrueba({ año, medida: m[0] });
+  let año = -100000, n = 0;
+  const dec = encuentros.revisar(0, ctx(año), m[1]);
+  encuentros.elegir(dec.id, "evitar", { saber: [0, 0] });
+  n++;
+  // Tras evitar, la espera es el doble
+  assert.equal(encuentros.revisar(0, ctx(año + 17999), m[1]), null);
+  año += 18000;
+  for (; año < 0; año += 100) {
+    const d = encuentros.revisar(0, ctx(año), m[1]);
+    if (!d) continue;
+    n++;
+    encuentros.elegir(d.id, "comerciar", { saber: [10, 10] });
+    assert.equal(encuentros.revisar(0, ctx(año + 8999), m[1]), null, "antes de 90 s");
+  }
+  assert.equal(n, 4);
+  // El otro pueblo lleva su propia cuenta
+  assert.ok(encuentros.revisar(1, ctxDePrueba({ año: 0, medida: m[1] }), m[0]));
+});
+
+test("encuentros: los arcaicos van antes que el rival y los errores se avisan", () => {
+  const { encuentros, m } = vecinos();
+  const medida = { ...m[0], arcaicoVecino: "neandertales" };
+  const dec = encuentros.revisar(0, ctxDePrueba({ medida }), m[1]);
+  assert.equal(dec.especie, "neandertales");
+  assert.throws(() => encuentros.elegir(dec.id, "comerciar", { saber: [0, 0] }), /no tiene la opción/);
+  assert.throws(() => encuentros.elegir("encuentro-0-7", "evitar", { saber: [0, 0] }), /ninguna decisión abierta/);
+  encuentros.elegir(dec.id, "evitar", { saber: [0, 0] });
+  assert.equal(encuentros.revisar(0, ctxDePrueba({ medida }), m[1]).especie, undefined);
+  assert.throws(() => Encuentros.crear(ENCUENTROS, { motor: null, historia: historiaDePrueba({ arcaicos: [{ id: "floresiensis", nombre: "Floresiensis", hito: null, cajas: [] }] }),
+    efectos: [] }), /floresiensis/);
+});
+
+// --- Ánimo ---
+
+test("el ánimo baja con el hambre, se recupera y divide al pueblo bajo 20", () => {
+  const animo = Animo.crear(REGLAS_HUMANIDAD.animo);
+  assert.equal(animo.valor(), 60);
+  const ctx = año => ctxDePrueba({ año, añosDe: s => s * 100 });
+  const gente = total => medidaFalsa({ total });
+  assert.deepEqual(animo.revisar(gente(1000), ctx(-100000)), { dividido: false });
+  // Sube la gente: el máximo sube con ella. Una caída del 20 % desde ahí cuesta 10
+  animo.revisar(gente(2000), ctx(-100000));
+  animo.revisar(gente(1700), ctx(-100000));
+  assert.equal(animo.valor(), 60);
+  animo.revisar(gente(1600), ctx(-100000));
+  assert.equal(animo.valor(), 50);
+  // Otra caída del 20 %, ahora desde 1600
+  animo.revisar(gente(1300), ctx(-100000));
+  assert.equal(animo.valor(), 50);
+  animo.revisar(gente(1280), ctx(-100000));
+  assert.equal(animo.valor(), 40);
+  // Una caída grande de golpe cuenta varias veces (1280 → 600: 0,8³ = 0,512): 40 − 30 = 10, bajo 20, así que el pueblo se
+  // divide y el ánimo vuelve a 40
+  assert.deepEqual(animo.revisar(gente(600), ctx(-100000)), { dividido: true });
+  assert.equal(animo.valor(), 40);
+  // Recupera 2 por minuto de reloj (6.000 años aquí), en pasos de cualquier tamaño
+  animo.cambiar(-10);
+  assert.equal(animo.valor(), 30);
+  animo.revisar(gente(600), ctx(-97000));
+  assert.equal(animo.valor(), 30);
+  animo.revisar(gente(600), ctx(-94000));
+  assert.equal(animo.valor(), 32);
+  animo.revisar(gente(600), ctx(-70000));
+  assert.equal(animo.valor(), 40);
+  // Hasta 60, no más
+  animo.revisar(gente(600), ctx(0));
+  assert.equal(animo.valor(), 60);
+  animo.cambiar(30);
+  animo.revisar(gente(600), ctx(60000));
+  assert.equal(animo.valor(), 90);
+  // Entre 0 y el máximo
+  animo.cambiar(50);
+  assert.equal(animo.valor(), 100);
+  // Bajo 20: el pueblo se divide y el ánimo vuelve a 40
+  animo.cambiar(-81);
+  assert.equal(animo.valor(), 19);
+  assert.deepEqual(animo.revisar(gente(600), ctx(60000)), { dividido: true });
+  assert.equal(animo.valor(), 40);
+  assert.deepEqual(animo.revisar(gente(600), ctx(60000)), { dividido: false });
+  animo.cambiar(-100);
+  assert.equal(animo.valor(), 0);
+  // Exactamente en 20 no se divide; sin gente no cuenta caídas
+  const a2 = Animo.crear(REGLAS_HUMANIDAD);
+  a2.cambiar(-40);
+  assert.deepEqual(a2.revisar(gente(0), ctx(0)), { dividido: false });
+  assert.equal(a2.valor(), 20);
+  assert.throws(() => a2.cambiar(NaN), /inválido/);
+});
