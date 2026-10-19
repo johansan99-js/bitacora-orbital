@@ -198,8 +198,13 @@ test("la primera oferta es fuego, hachas y lanzas", () => {
   assert.ok(dec.titulo && dec.texto);
   for (const o of dec.opciones) assert.ok(o.texto && o.detalle && o.etiquetas.length > 0);
   assert.deepEqual(d.estado().ofertas, ["fuego", "hachas", "lanzas"]);
-  // Con una oferta abierta no hay otra
-  assert.equal(d.revisar(ctxDePrueba({ año: -298000 })), null);
+  // Con una oferta abierta, revisar devuelve la misma (con su id), y se puede elegir con ella
+  const otra = d.revisar(ctxDePrueba({ año: -297000 }));
+  assert.equal(otra, dec);
+  assert.equal(otra.id, "descubrir-0-1");
+  assert.deepEqual(d.estado().ofertas, ["fuego", "hachas", "lanzas"]);
+  d.elegir(otra.id, "hachas");
+  assert.equal(d.estado().investigando.id, "hachas");
   // Las del rival llevan su número
   assert.equal(arbol(1).d.revisar(ctxDePrueba()).id, "descubrir-1-1");
 });
@@ -325,6 +330,28 @@ test("la ciudad solo se ofrece con densidad y termina la partida", () => {
   assert.equal(r.completado, "ciudad");
   assert.equal(r.fin, true);
   assert.equal(d.revisar(denso), null);
+});
+
+test("una oferta cuya opción dejó de estar disponible se rehace", () => {
+  const { d, motor } = arbol();
+  const umbral = motor.params().densidadCiudad;
+  const ralo = ctxDePrueba({ año: -3000, medida: medidaFalsa({ densidadMax: 0 }) });
+  const denso = ctxDePrueba({ año: -3000, medida: medidaFalsa({ densidadMax: umbral * 2 }) });
+  for (let dec; (dec = d.revisar(ralo));) completar(d, ralo, null, dec);
+  const conCiudad = d.revisar(denso);
+  assert.deepEqual(conCiudad.opciones.map(o => o.id), ["ciudad"]);
+  assert.equal(d.revisar(denso), conCiudad);
+  // La densidad bajó: la oferta se descarta (no queda nada que ofrecer) y su id ya no sirve
+  assert.equal(d.revisar(ralo), null);
+  assert.deepEqual(d.estado().ofertas, []);
+  assert.throws(() => d.elegir(conCiudad.id, "ciudad"), /ninguna oferta/);
+  // Vuelve la densidad: otra oferta, con otro id
+  const nueva = d.revisar(denso);
+  assert.deepEqual(nueva.opciones.map(o => o.id), ["ciudad"]);
+  assert.notEqual(nueva.id, conCiudad.id);
+  assert.throws(() => d.elegir(conCiudad.id, "ciudad"), /no es la oferta abierta/);
+  d.elegir(nueva.id, "ciudad");
+  assert.equal(d.avanzar(porId.get("ciudad").costo, denso).fin, true);
 });
 
 test("elegir con un id viejo o una opción que no existe lanza", () => {

@@ -33,9 +33,15 @@ const Descubrimientos = (() => {
     const disponible = ({ n }, ctx) => !hechosIds.has(n.id) && n.requiere.every(r => hechosIds.has(r)) && ctx.año >= (n.desde ?? -Infinity)
       && (!n.condicion || CONDICIONES[n.condicion](ctx, P));
 
-    // Una decisión de descubrir con las primeras `reglas.ofrecer` disponibles, si no hay investigación ni oferta abierta
+    // Una decisión de descubrir con las primeras `reglas.ofrecer` disponibles, si no hay investigación. Con una oferta abierta
+    // devuelve la misma (así quien la pierda no deja el árbol trabado), salvo que alguna de sus opciones ya no esté disponible
+    // (la ciudad, si sus celdas bajaron de la densidad): entonces la descarta y arma otra, con otro id
     function revisar(ctx) {
-      if (investigando || oferta) return null;
+      if (investigando) return null;
+      if (oferta) {
+        if (oferta.opciones.every(o => disponible(porId.get(o.id), ctx))) return oferta;
+        oferta = null;
+      }
       const elegibles = [];
       for (const x of enOrden) if (elegibles.length < reglas.ofrecer && disponible(x, ctx)) elegibles.push(x);
       if (!elegibles.length) return null;

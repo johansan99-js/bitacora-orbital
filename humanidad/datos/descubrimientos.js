@@ -96,8 +96,8 @@ const DESCUBRIMIENTOS = (() => {
       { id: "aguja", nombre: "Ropa cosida", requiere: ["pieles"], costo: 300, etiquetas: ["frio", "migrar"],
         texto: "Ropa ajustada con aguja e hilo: el frío ya no detiene a tu pueblo.",
         efecto: { mods: { aptitud: [{ donde: FRIO, valor: 1.4 }] } },
-        real: { texto: "Las agujas con ojo aparecen hace más de 40.000 años. La ropa cosida y ajustada abriga mucho más que una piel suelta.",
-                fecha: hace(45000, 40000), fuente: "Gilligan (2010), Journal of Archaeological Method and Theory 17" },
+        real: { texto: "Las agujas con ojo más antiguas, de Siberia, tienen unos 40.000 años; en Europa aparecen hace unos 26.000. La ropa cosida abriga mucho más que una piel suelta.",
+                fecha: hace(40000, 26000), fuente: "Gilligan et al. (2024), Science Advances 10; Gilligan (2010), Journal of Archaeological Method and Theory 17" },
         porque: "Con ropa cosida se pudo vivir en las estepas heladas de Eurasia en plena glaciación." },
 
       { id: "molienda", nombre: "Moler semillas", requiere: ["hachas"], costo: 500, etiquetas: ["crecer"],
@@ -110,8 +110,8 @@ const DESCUBRIMIENTOS = (() => {
       { id: "perro", nombre: "El perro", requiere: ["arco"], costo: 600, etiquetas: ["crecer", "animo"], momento: "perro",
         texto: "Un compañero que caza y vigila: algo más de comida y de ánimo.",
         efecto: { mods: { capacidad: [{ donde: TODO, valor: 1.05 }] }, animo: 5 },
-        real: { texto: "Hace 11.000 años ya había al menos cinco linajes de perros distintos: el perro se domesticó antes, en la última Edad de Hielo.",
-                fecha: hace(15000, 11000), fuente: "Bergström et al. (2020), Science 370" },
+        real: { texto: "Hace 11.000 años ya había al menos cinco linajes de perros distintos. El perro se domesticó antes, pero aún no se sabe exactamente cuándo.",
+                fecha: hace(11000), fuente: "Bergström et al. (2020), Science 370" },
         porque: "El perro fue el primer animal domesticado, mucho antes que las plantas." },
 
       { id: "ceramica", nombre: "Cerámica", requiere: ["molienda", "fuego"], costo: 700, etiquetas: ["crecer"],
@@ -139,7 +139,7 @@ const DESCUBRIMIENTOS = (() => {
         texto: "Criar cabras y ovejas: los campos alimentan más.",
         efecto: { mods: { capacidad: [{ donde: AGRICOLA, valor: 1.15 }] } },
         real: { texto: "En el Creciente Fértil ya se criaban cabras y ovejas hace unos 11.000–10.000 años, al poco tiempo de los primeros cultivos.",
-                fecha: hace(11500, 10000), fuente: "Zeder (2008), PNAS 105" },
+                fecha: hace(11000, 10000), fuente: "Zeder (2008), PNAS 105" },
         porque: "Los animales dan carne, leche y lana, y comen lo que la gente no puede comer." },
 
       { id: "gobekli", nombre: "Göbekli Tepe", requiere: ["aldea", "entierros"], costo: 1500, etiquetas: ["animo"], momento: "gobekli",
