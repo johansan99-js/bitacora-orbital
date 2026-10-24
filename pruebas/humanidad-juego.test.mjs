@@ -6,6 +6,7 @@ import { require, SIN_AZAR, tira, historiaTira } from "./humanidad-ayuda.mjs";
 import { huella } from "./ayuda.mjs";
 const Juego = require("../humanidad/juego.js");
 const Azar = require("../humanidad/azar.js");
+const Puntos = require("../humanidad/puntos.js");
 const REGLAS = require("../humanidad/datos/reglas.js");
 const DESCUBRIMIENTOS = require("../humanidad/datos/descubrimientos.js");
 const CATASTROFES = require("../humanidad/datos/catastrofes.js");
@@ -212,8 +213,9 @@ test("los dos fundan la ciudad en el mismo paso", () => {
   assert.equal(r.desglose[1].ciudad, REGLAS.puntos.ciudad);
   assert.equal(eventos.filter(e => e.tipo === "fin").length, 1);
   assert.ok(eventos.some(e => e.tipo === "momento" && e.id === "ciudad"));
-  assert.ok(["victoria", "victoria_compartida", "derrota_ajustada", "derrota"].includes(r.tipo));
+  // Gana quien tenga más puntos, los dos con el premio de la ciudad
   assert.equal(r.puntos.length, 2);
+  assert.equal(r.tipo, Puntos.resultado({ jugador: { puntos: r.puntos[0], extinto: false }, rival: { puntos: r.puntos[1] } }, REGLAS).tipo);
   assert.ok(r.linea.length > 0 && r.linea.every(x => typeof x.texto === "string" && Number.isFinite(x.año)));
   // Terminada, no se reanuda ni avanza
   assert.equal(juego.setReproduciendo(true), false);
@@ -270,6 +272,8 @@ test("las ciudades de la humanidad común no terminan la partida (mapa real)", (
   assert.ok(juego.acciones().length > 10, `solo ${juego.acciones().length} decisiones`);
 });
 
+// Tu pueblo no puede extinguirse con una decisión en la cola: las consecuencias (perder, soltar) solo pesan en el paso siguiente,
+// y ese paso no corre hasta que la cola se vacía. Por eso esta prueba no lo cubre: no se verificó porque no puede pasar
 test("tu pueblo se extingue: derrota inmediata", () => {
   const juego = chico({ catalogos: { descubrimientos: DESCUBRIMIENTOS } });
   const eventos = eventosDe(juego);
@@ -387,6 +391,12 @@ test("la dificultad aplica sus bonos visibles", () => {
   assert.deepEqual(facil.jugador, { saber: 1.15 });
   assert.deepEqual(dificil.rival, { saber: 1.15, capacidad: 1.1 });
   assert.equal(dificil.texto, REGLAS.dificultades.dificil.texto);
+  // La tierra del rival alimenta más en Difícil: un efecto permanente, solo suyo
+  const conDificultad = (dificultad, k) => chico({ dificultad }).efectos(k).filter(a => a.origen === "dificultad");
+  assert.equal(conDificultad("dificil", 1).length, 1);
+  assert.equal(conDificultad("dificil", 1)[0].hasta, Infinity);
+  assert.deepEqual(conDificultad("dificil", 0), []);
+  assert.deepEqual(conDificultad("normal", 1), []);
   assert.ok(Math.abs(saberTras("facil", "jugador") / saberTras("normal", "jugador") - 1.15) < 1e-9);
   assert.ok(saberTras("dificil", "rival") > 1.14 * saberTras("normal", "rival"));
   assert.throws(() => chico({ dificultad: "imposible" }), /dificultad/);
@@ -444,4 +454,48 @@ test("un aviso que no toca a ningún pueblo no se muestra", () => {
   assert.equal(juego.estado().pasos > 100, true);
   assert.ok(!eventos.some(e => e.tipo === "aviso" || e.tipo === "catastrofe"));
   assert.equal(juego.decisionPendiente(), null);
+});
+
+test("en el paso que termina la partida no salen avisos ni nada junto al fin", () => {
+  // Una sequía que avisa justo en el segundo paso (−19.980), el mismo en que los dos fundan la ciudad
+  const tarde = { ...sequia, fecha: -17385 };
+  const jugar = costo => {
+    const juego = chico({ catalogos: { descubrimientos: arbolDe([nodo("ciudad", costo, { efecto: { fin: true } })], 1e4),
+      catastrofes: catastrofesDe(tarde) } });
+    const eventos = eventosDe(juego);
+    juego.paso(0.1); juego.paso(0.1);
+    return { juego, eventos };
+  };
+  const sinFin = jugar(1e12);
+  assert.ok(sinFin.eventos.some(e => e.tipo === "aviso" && e.aviso), "la sequía avisa en el segundo paso");
+  const { juego, eventos } = jugar(1);
+  assert.equal(juego.terminado(), true);
+  assert.equal(juego.estado().pasos, 2);
+  const delUltimo = juego.registro().filter(x => x.paso === 2).map(x => x.tipo);
+  assert.ok(!delUltimo.includes("aviso"), delUltimo.join(","));
+  assert.equal(eventos.at(-1).tipo, "fin");
+  assert.equal(juego.decisionPendiente(), null);
+});
+
+test("un golpe que alcanza a tu pueblo se muestra y pausa aunque su aviso no te tocara", () => {
+  // La zona (lon −4) está vacía cuando avisa (nadie: el aviso no se muestra); tu gente llega antes del golpe
+  const vacia = { ...sequia, zonas: [{ cajas: [[-5, 5, -5, -3]], fraccion: 0.5 }] };
+  const juego = chico({ catalogos: { descubrimientos: arbolDe([]), catastrofes: catastrofesDe(vacia) } });
+  const eventos = eventosDe(juego);
+  juego.paso(0.1);
+  assert.ok(!eventos.some(e => e.tipo === "aviso"), "al avisar la zona estaba vacía");
+  for (let k = 0; k < 400 && !eventos.some(e => e.tipo === "catastrofe"); k++) juego.paso(0.1);
+  const e = eventos.find(x => x.tipo === "catastrofe");
+  assert.ok(e, "el golpe no se mostró");
+  assert.ok(e.golpe.perdidas[0] > 0);
+  assert.equal(e.pueblo, 0);
+  assert.equal(juego.reproduciendo(), false);
+});
+
+test("una opción única que empieza sola queda en el registro de los dos", () => {
+  const juego = chico({ catalogos: { descubrimientos: arbolDe([nodo("solo", 1e12)]) } });
+  juego.paso(0.1);
+  const solas = juego.registro().filter(x => x.tipo === "eleccion" && x.sola);
+  assert.deepEqual(solas.map(x => [x.pueblo, x.opcion.id]).sort(), [[0, "solo"], [1, "solo"]]);
+  assert.deepEqual(juego.acciones(), []);
 });

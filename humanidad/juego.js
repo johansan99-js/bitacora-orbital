@@ -173,6 +173,10 @@ const Juego = (() => {
     function empezarSola(k, dec) {
       const o = dec.opciones[0];
       arboles[k].elegir(dec.id, o.id);
+      // Queda como elección en el registro (sin texto: la línea de tiempo ya lo cuenta con el aviso). No cuenta para ultimaSeg:
+      // otra oferta (una ruta, un encuentro) puede llegar en el mismo paso
+      anotar({ tipo: "eleccion", pueblo: k, sola: true, decision: { id: dec.id, tipo: dec.tipo, titulo: dec.titulo }, opcion: { id: o.id, texto: o.texto },
+        comparacion: null, texto: null });
       if (k === 0) avisar({ tipo: "aviso", pueblo: 0, texto: `Tu pueblo empieza a investigar: ${o.texto}.` });
       else { const texto = rival.aviso(dec, o.id); if (texto) avisar({ tipo: "rival", pueblo: 1, decision: dec.tipo, texto }); }
     }
@@ -257,22 +261,28 @@ const Juego = (() => {
         } else anotar({ tipo: "descubrimiento", pueblo: 1, id: r.completado, comparacion: r.comparacion, texto: `Tu rival logró: ${n.nombre}.` });
         if (r.fin) { p.ciudad = true; fundadores.push(k); }
       }
+      // Si la partida termina en este paso (ciudad o fecha), no salen avisos nuevos ni divisiones junto al «fin»
+      const acaba = fundadores.length > 0 || año >= FIN - 1e-6;
       // 3. Catástrofes: primero los golpes, después los avisos (sus crisis van con las decisiones)
       const { avisos, golpes } = catastrofes.revisar({ año, añosDe }, pueblos.map(p => p.medida));
       const resueltos = new Set(golpes.map(g => g.id));
+      // Defensivo: con decisiones en la cola el reloj no avanza, así que aquí la cola siempre está vacía
       for (let j = cola.length - 1; j >= 0; j--) if (cola[j].tipo === "crisis" && resueltos.has(avisoDe.get(cola[j].id))) cola.splice(j, 1);
       for (const g of golpes) {
         consecuencias(g.consecuencias);
         g.superada.forEach((s, k) => { if (s && pueblos[k].vivo) pueblos[k].crisis++; });
-        const afecta = mostrados.get(g.id);
+        // Se muestra si su aviso se mostró o si tocó a tu pueblo (pudo entrar a la zona después de un aviso que no lo tocaba):
+        // nunca te golpea ni te suma una crisis superada en silencio
+        const afecta = mostrados.get(g.id), tuyo = (afecta && afecta[0]) || g.perdidas[0] > 0 || g.superada[0];
         mostrados.delete(g.id);
-        if (!afecta) continue;
-        if (afecta[0]) jugando = false;
-        avisar({ tipo: "catastrofe", pueblo: afecta[0] ? 0 : 1, golpe: g, texto: g.texto });
+        if (!afecta && !tuyo) continue;
+        if (tuyo) jugando = false;
+        avisar({ tipo: "catastrofe", pueblo: tuyo ? 0 : 1, golpe: g, texto: g.texto });
         if (g.ocurrio && g.momento) avisar({ tipo: "momento", id: g.momento, pueblo: null });
       }
       const crisis = [[], []];
       for (const a of avisos) {
+        if (acaba) break;
         if (!a.afecta.some((x, k) => x && pueblos[k].vivo)) continue;
         mostrados.set(a.id, a.afecta.slice());
         avisar({ tipo: "aviso", pueblo: null, aviso: a,
@@ -281,7 +291,7 @@ const Juego = (() => {
       }
       // 4. Ánimo: si un pueblo se divide, una parte de su gente se va con los demás
       for (const p of pueblos) {
-        if (!p.vivo || !animos[p.k].revisar(p.medida, ctx(p.k)).dividido) continue;
+        if (acaba || !p.vivo || !animos[p.k].revisar(p.medida, ctx(p.k)).dividido) continue;
         motor.soltarPueblo(R.animo.parte, p.k);
         avisar(p.k === 0 ? { tipo: "aviso", pueblo: 0, texto: "Tu pueblo se dividió: una parte de tu gente se fue con otros grupos." }
           : { tipo: "rival", pueblo: 1, texto: "El pueblo rival se dividió." });
@@ -289,8 +299,7 @@ const Juego = (() => {
       // 5. Extinciones (un pueblo disuelto entre los demás también cuenta como extinto)
       for (const p of pueblos) if (p.vivo && motor.pueblos()[p.k].total() < minimo) extinguir(p.k);
       // 6. Decisiones, si la partida no termina en este paso
-      const termina = !pueblos[0].vivo || fundadores.length > 0 || año >= FIN - 1e-6;
-      if (!termina) for (const p of pueblos) if (p.vivo) decisiones(p.k, crisis[p.k]);
+      if (pueblos[0].vivo && !acaba) for (const p of pueblos) if (p.vivo) decisiones(p.k, crisis[p.k]);
       // 7. Llegadas a regiones nuevas (pausan las tuyas a regiones que cuentan, no las de origen)
       for (const p of pueblos) {
         if (!p.vivo) continue;
@@ -405,6 +414,8 @@ const Juego = (() => {
       terminado: () => fin !== null,
       resultado,
       registro: () => registro.slice(),
+      // Los efectos activos del pueblo k ({ id, origen, hasta }), para la interfaz y las pruebas
+      efectos: k => efectos[k].activos(),
       acciones: () => acciones.map(a => ({ ...a })),
       alEvento(fn) { oyentes.push(fn); }
     };
