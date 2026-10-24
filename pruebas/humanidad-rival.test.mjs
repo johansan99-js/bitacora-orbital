@@ -83,6 +83,9 @@ test("en una crisis elige la de menor pérdida", () => {
       const cara = crisis(0, { almacenar: { costo: { perder: 0.25 } } });
       assert.equal(r.decidir(cara, vista({ animo: 30 })), "migrar");
       assert.equal(r.decidir(cara, vista({ animo: 60 })), "almacenar");
+      // Perder toda la gente termina (sin quedarse contando caídas) y se salta con cualquier ánimo
+      const todo = crisis(0, { almacenar: { costo: { perder: 1 } } });
+      assert.equal(r.decidir(todo, vista({ animo: 100 })), "migrar");
     }
   }
 });
