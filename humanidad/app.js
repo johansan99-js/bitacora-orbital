@@ -1,10 +1,11 @@
 // «Humanidad»: la aplicación. Título → preparar → partida (globo, panel, reloj, tarjetas de decisión y de comparación,
 // avisos, Bitácora) → final. Juego y Globo se crean recién al empezar o continuar una partida. Guarda tras cada elección,
-// cada 30 s de reloj y al ocultar la pestaña (que además pausa). En la consola: App.juego(), App.globo().
+// cada 30 s de reloj y al ocultar la pestaña (que además pausa). Los momentos ilustrados y la Galería los arma Momentos. En la consola: App.juego(), App.globo(), App.momentos().
 const App = (() => {
   const $ = id => document.getElementById(id);
   const reduceMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const guardado = Guardado.crear(Plataforma.almacen);
+  let momentos = null;
   const nodos = new Map(DESCUBRIMIENTOS.nodos.map(n => [n.id, n]));
   const rutasPorId = new Map(RUTAS.map(r => [r.id, r]));
   const hitos = new Map(HISTORIA.hitos.map(h => [h.id, h]));
@@ -13,6 +14,8 @@ const App = (() => {
   const GUARDAR_SEG = 30, TICK_MS = 250, AVISO_MS = 8000, MAX_AVISOS = 4;
 
   let juego = null, globo = null, titulo = null, tick = 0, relojSinGlobo = 0;
+  // A quién tocó la última catástrofe que se mostró (sus momentos llegan sin pueblo: se muestran solo si fue a tu pueblo)
+  let ultimaCatastrofe = null;
   let mult = 2, segSinGuardar = 0, avisoNoGuardo = false, claveRutas = "", claveDesc = "";
   // Pantallas por mostrar, en orden: { tipo: "decision", decision } | { tipo: "comparacion", etiqueta, titulo, comparacion }
   let cola = [], abierta = null;
@@ -129,6 +132,7 @@ const App = (() => {
   // --- La partida ---
   function iniciarPartida(j) {
     juego = j;
+    ultimaCatastrofe = null;
     cola = []; abierta = null; mult = 2; segSinGuardar = 0; claveRutas = ""; claveDesc = "";
     juego.velocidad(mult);
     juego.alEvento(e => { if (juego === j) alEvento(e); });
@@ -186,6 +190,7 @@ const App = (() => {
       case "comparacion": encolar({ tipo: "comparacion", etiqueta: "Tu decisión", titulo: elegida ? elegida.titulo : "Tú y la historia real", comparacion: e.comparacion }); break;
       case "descubrimiento": encolar({ tipo: "comparacion", etiqueta: "Descubrimiento", titulo: nombreDe(e.id), comparacion: e.comparacion }); break;
       case "catastrofe":
+        ultimaCatastrofe = e.pueblo;
         if (e.pueblo === 0) encolar({ tipo: "comparacion", etiqueta: e.golpe.ocurrio ? "Catástrofe" : "La amenaza pasó", titulo: e.golpe.nombre, comparacion: e.golpe.comparacion });
         else avisar(e.texto, "crisis");
         break;
@@ -202,8 +207,22 @@ const App = (() => {
     }
     actualizarHUD();
   }
-  // Tarea 13: los momentos ilustrados (Momentos.mostrar) se abren aquí
-  function momento() {}
+  // Los momentos ilustrados, solo los de tu pueblo. Se abren cuando termina lo que está pasando (la tarjeta que sigue ya está
+  // a la vista), así el foco vuelve a ella al cerrarlos
+  function momento(e) {
+    const tuyo = e.pueblo === 0 || (e.pueblo == null && ultimaCatastrofe === 0);
+    if (!tuyo) return;
+    const j = juego;
+    setTimeout(() => { if (juego === j) momentos.mostrar(e.id); }, 0);
+  }
+  // Pausa la partida mientras se ve un momento; al cerrarlo sigue solo si iba y no hay una tarjeta abierta
+  function pausarPorMomento() {
+    const j = juego;
+    if (!j) return null;
+    const iba = j.reproduciendo();
+    if (iba) j.setReproduciendo(false);
+    return () => { if (iba && juego === j && !abierta && !j.terminado() && !document.hidden && !$("bitacora").open) j.setReproduciendo(true); };
+  }
 
   function comparacionLlegada(e) {
     const reg = regiones.get(e.region), hito = reg && reg.hito ? hitos.get(reg.hito) : null;
@@ -449,7 +468,8 @@ const App = (() => {
     });
     $("btn-nueva").addEventListener("click", abrirPreparar);
     $("btn-continuar").addEventListener("click", continuar);
-    $("btn-galeria").addEventListener("click", () => estadoTitulo("La Galería llegará pronto: ahí verás los momentos que vayas viviendo."));
+    momentos = Momentos.crear({ raiz: document, galeria: guardado.galeria, reduceMotion, pausar: pausarPorMomento });
+    $("btn-galeria").addEventListener("click", () => { estadoTitulo(""); momentos.abrirGaleria(); });
     $("btn-salir").addEventListener("click", () => Plataforma.salir());
     $("dificultad").addEventListener("change", () => { $("dificultad-bonos").textContent = Interfaz.textoBonos($("dificultad").value); });
     $("form-preparar").addEventListener("submit", empezar);
@@ -481,5 +501,5 @@ const App = (() => {
   }
 
   iniciar();
-  return { juego: () => juego, globo: () => globo, guardar };
+  return { juego: () => juego, globo: () => globo, momentos: () => momentos, guardar };
 })();

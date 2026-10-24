@@ -38,11 +38,12 @@ test("los scripts van en el orden fijo: vendor, poblacion y humanidad", () => {
     "../poblacion/pueblo-datos.js", "../poblacion/pueblo.js", "../poblacion/partida.js", "../poblacion/vista.js",
     "azar.js", "datos/reglas.js", "datos/descubrimientos.js", "datos/rutas.js", "datos/encuentros.js", "datos/catastrofes.js",
     "medidas.js", "descubrimientos.js", "rutas.js", "encuentros.js", "catastrofes.js", "animo.js", "rival.js", "puntos.js",
-    "juego.js", "guardado.js", "plataforma.js", "interfaz.js", "dibujo.js", "titulo.js", "globo.js", "app.js"
+    "juego.js", "guardado.js", "plataforma.js", "interfaz.js", "dibujo.js", "titulo.js", "globo.js", "momentos.js", "app.js"
   ]);
   const i = n => sinVersion.indexOf(n);
   assert.ok(i("../poblacion/efectos.js") < i("juego.js"));
   assert.ok(i("../poblacion/datos.js") < i("puntos.js"));
+  assert.equal(i("momentos.js"), i("app.js") - 1);
 });
 
 test("cada script encuentra cargado lo que usa (en el navegador no hay require)", () => {
@@ -65,13 +66,15 @@ test("cada elemento que usa la aplicación existe una sola vez", () => {
     "btn-play", "btn-lento", "btn-rapido", "fecha", "panel-desc",
     "tarjeta-decision", "dec-tipo", "dec-titulo", "dec-texto", "dec-opciones",
     "tarjeta-comparacion", "cmp-tu", "cmp-real", "cmp-porque", "cmp-seguir", "cmp-bitacora",
-    "avisos", "bitacora", "final", "fin-titulo", "fin-linea", "fin-otra"];
+    "avisos", "bitacora", "final", "fin-titulo", "fin-linea", "fin-otra",
+    "momento", "momento-escena", "momento-titulo", "momento-texto", "momento-seguir",
+    "galeria", "galeria-cuenta", "galeria-lista", "galeria-cerrar"];
   for (const id of ids) {
     const n = [...html.matchAll(new RegExp(`\\bid="${id}"`, "g"))].length;
     assert.equal(n, 1, `id="${id}" aparece ${n} veces`);
   }
   const etiqueta = id => html.match(new RegExp(`<(\\w+)\\b[^>]*\\bid="${id}"[^>]*>`));
-  for (const id of ["preparar", "bitacora", "final"]) assert.equal(etiqueta(id)[1], "dialog", id);
+  for (const id of ["preparar", "bitacora", "final", "momento", "galeria"]) assert.equal(etiqueta(id)[1], "dialog", id);
   assert.match(etiqueta("tarjeta-decision")[0], /role="dialog"/);
   assert.match(etiqueta("avisos")[0], /aria-live="polite"/);
   // Los tres orígenes

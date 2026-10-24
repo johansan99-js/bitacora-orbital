@@ -1,5 +1,5 @@
 // «Humanidad»: primitivas de dibujo del estilo B (ilustración detallada, no pixel art) en un canvas 2D: cielo en degradado,
-// estrellas, cerros en capas, niebla, siluetas de gente, fuego y una luz cálida. Todo es determinista (azar con semilla, nunca
+// estrellas, cerros en capas, niebla, siluetas de gente y de animales, fuego, sol o luna, agua, nieve y una luz cálida. Todo es determinista (azar con semilla, nunca
 // Math.random): el mismo (semilla, t) da el mismo dibujo. Lo usan la pantalla de título y los momentos ilustrados (Tarea 13).
 const Dibujo = (() => {
   // Generador con semilla (mulberry32): [0, 1)
@@ -216,6 +216,123 @@ const Dibujo = (() => {
     ctx.fillRect(0, 0, ancho, alto);
   }
 
-  return { azar, cielo, estrellas, perfil, cerros, niebla, luz, figura, fuego, chispas, vineta };
+  // Un disco (el sol o la luna) en (x, y) con su halo
+  function disco(ctx, x, y, radio, { color = "255, 228, 180", halo = 4, alfa = 1 } = {}) {
+    const g = ctx.createRadialGradient(x, y, radio * 0.6, x, y, radio * halo);
+    g.addColorStop(0, `rgba(${color}, ${(0.45 * alfa).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${color}, 0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - radio * halo, y - radio * halo, radio * halo * 2, radio * halo * 2);
+    ctx.fillStyle = `rgba(${color}, ${alfa})`;
+    ctx.beginPath();
+    ctx.arc(x, y, radio, 0, 6.283);
+    ctx.fill();
+  }
+
+  // Agua desde `y` (fracción del alto) hasta abajo, con destellos que se mecen; reflejoX: la columna donde se refleja una luz
+  function mar(ctx, ancho, alto, { y = 0.7, color = ["#1b2440", "#070a14"], brillo = "255, 200, 140", t = 0, semilla = 17, n = 50, reflejoX = null } = {}) {
+    const y0 = y * alto, r = azar(semilla);
+    const g = ctx.createLinearGradient(0, y0, 0, alto);
+    g.addColorStop(0, color[0]); g.addColorStop(1, color[1]);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y0, ancho, alto - y0);
+    for (let k = 0; k < n; k++) {
+      const p = r(), py = y0 + Math.pow(p, 1.6) * (alto - y0), fase = r() * 6.283, cerca = reflejoX !== null && r() < 0.6;
+      const px = cerca ? reflejoX + (r() - 0.5) * ancho * 0.12 * (0.3 + p) : r() * ancho;
+      const largo = ancho * (0.01 + 0.04 * p) * (0.6 + r()), mece = Math.sin(t * 1.3 + fase) * ancho * 0.006;
+      const a = (cerca ? 0.5 : 0.18) * (0.6 + 0.4 * Math.sin(t * 2.1 + fase * 2));
+      ctx.fillStyle = `rgba(${brillo}, ${Math.max(0, a).toFixed(3)})`;
+      ctx.fillRect(px + mece - largo / 2, py, largo, Math.max(1, alto * 0.002 * (1 + p)));
+    }
+  }
+
+  // Partículas que caen (nieve o ceniza), en el instante t
+  function copos(ctx, ancho, alto, t = 0, { n = 80, semilla = 23, color = "235, 240, 255", vel = 0.06, tam = 1.6, viento = 0.02 } = {}) {
+    const r = azar(semilla);
+    for (let k = 0; k < n; k++) {
+      const x0 = r(), fase = r(), v = vel * (0.6 + r() * 0.8), s = tam * (0.4 + r()), a = 0.35 + 0.5 * r();
+      const p = (fase + t * v) % 1;
+      const x = (((x0 + p * viento * 10) % 1) + 1) % 1 * ancho + Math.sin(t * 0.7 + fase * 6.283) * alto * 0.01;
+      ctx.fillStyle = `rgba(${color}, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(x, p * alto * 1.05 - alto * 0.02, s, 0, 6.283);
+      ctx.fill();
+    }
+  }
+
+  // La silueta de un animal con las patas en (x, y) y esa altura: "perro" (sentado, mirando al fuego) o "mamut" (de pie)
+  function animal(ctx, x, y, alto, { tipo = "perro", mira = 1, color = "#07080d", borde = null, cola = 0 } = {}) {
+    const a = alto;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(mira, 1);
+    ctx.beginPath();
+    if (tipo === "mamut") {
+      // Lomo alto y redondo, cabeza en cúpula, trompa y colmillos curvos; a = altura a la cruz
+      ctx.moveTo(-a * 0.62, -a * 0.1);
+      ctx.quadraticCurveTo(-a * 0.72, -a * 0.6, -a * 0.35, -a * 0.82);
+      ctx.quadraticCurveTo(a * 0.05, -a * 1.05, a * 0.32, -a * 0.95);
+      ctx.quadraticCurveTo(a * 0.6, -a * 0.9, a * 0.62, -a * 0.55);
+      ctx.quadraticCurveTo(a * 0.72, -a * 0.2, a * 0.66, a * 0.02);
+      ctx.lineTo(a * 0.6, a * 0.02);
+      ctx.quadraticCurveTo(a * 0.6, -a * 0.25, a * 0.5, -a * 0.35);
+      ctx.lineTo(a * 0.42, 0); ctx.lineTo(a * 0.3, 0); ctx.lineTo(a * 0.28, -a * 0.32);
+      ctx.lineTo(-a * 0.28, -a * 0.3); ctx.lineTo(-a * 0.32, 0); ctx.lineTo(-a * 0.46, 0);
+      ctx.closePath();
+    } else {
+      // Perro sentado: ancas atrás, pecho adelante, orejas paradas
+      ctx.moveTo(-a * 0.42, 0);
+      ctx.quadraticCurveTo(-a * 0.5, -a * 0.36, -a * 0.2, -a * 0.52);
+      ctx.quadraticCurveTo(-a * 0.02, -a * 0.6, a * 0.08, -a * 0.78);
+      ctx.lineTo(a * 0.1, -a * 1.0);
+      ctx.lineTo(a * 0.2, -a * 0.86);
+      ctx.quadraticCurveTo(a * 0.3, -a * 0.86, a * 0.46, -a * 0.76);
+      ctx.lineTo(a * 0.44, -a * 0.69);
+      ctx.quadraticCurveTo(a * 0.32, -a * 0.66, a * 0.24, -a * 0.62);
+      ctx.quadraticCurveTo(a * 0.24, -a * 0.4, a * 0.22, 0);
+      ctx.lineTo(a * 0.13, 0);
+      ctx.lineTo(a * 0.08, -a * 0.3);
+      ctx.quadraticCurveTo(-a * 0.04, -a * 0.12, -a * 0.04, 0);
+      ctx.closePath();
+    }
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (borde) {
+      ctx.save();
+      ctx.clip();
+      const g = ctx.createLinearGradient(a * 0.6, 0, 0, 0);
+      g.addColorStop(0, borde);
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(-a, -a * 1.2, a * 2, a * 1.3);
+      ctx.restore();
+    }
+    ctx.strokeStyle = color;
+    ctx.lineCap = "round";
+    if (tipo === "mamut") {
+      // Trompa y colmillo
+      ctx.lineWidth = Math.max(1, a * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(a * 0.62, -a * 0.55);
+      ctx.quadraticCurveTo(a * 0.8, -a * 0.3, a * 0.72, -a * 0.08);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(225, 215, 190, 0.85)";
+      ctx.lineWidth = Math.max(1, a * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(a * 0.6, -a * 0.42);
+      ctx.quadraticCurveTo(a * 0.95, -a * 0.3, a * 0.9, -a * 0.62);
+      ctx.stroke();
+    } else {
+      // La cola, que se mueve un poco
+      ctx.lineWidth = Math.max(1, a * 0.07);
+      ctx.beginPath();
+      ctx.moveTo(-a * 0.38, -a * 0.06);
+      ctx.quadraticCurveTo(-a * 0.62, -a * 0.02, -a * 0.66, -a * (0.12 + 0.1 * cola));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  return { azar, cielo, estrellas, perfil, cerros, niebla, luz, figura, fuego, chispas, vineta, disco, mar, copos, animal };
 })();
 if (typeof module !== "undefined") module.exports = Dibujo;
