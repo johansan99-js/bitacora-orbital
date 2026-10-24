@@ -32,7 +32,7 @@ test("guardar a mitad de una decisión y restaurar deja la misma decisión pendi
   assert.ok(original.decisionPendiente(), "no quedó ninguna decisión abierta");
   assert.equal(original.acciones().length, 2);
   const guardado = Guardado.crear(Almacen.memoria());
-  guardado.guardar(original);
+  assert.equal(guardado.guardar(original), true);
   assert.equal(guardado.hayPartida(), true);
   const datos = guardado.cargar();
   assert.deepEqual(Object.keys(datos).sort(), ["acciones", "dificultad", "origen", "pasos", "semilla", "v", "version"]);
@@ -105,12 +105,12 @@ test("un almacén que lanza no rompe nada", () => {
     const storage = { getItem: lanza, setItem: lanza, removeItem: lanza };
     for (const almacen of [Almacen.navegador(storage), Almacen.navegador(lanza), Almacen.navegador(null), Almacen.navegador(undefined)]) {
       assert.equal(almacen.leer("x"), null);
-      assert.doesNotThrow(() => almacen.escribir("x", "y"));
+      assert.equal(almacen.escribir("x", "y"), false);
       assert.doesNotThrow(() => almacen.borrar("x"));
       const guardado = Guardado.crear(almacen);
       assert.equal(guardado.hayPartida(), false);
       assert.equal(guardado.cargar(), null);
-      assert.doesNotThrow(() => guardado.guardar(chico()));
+      assert.equal(guardado.guardar(chico()), false);
       assert.doesNotThrow(() => guardado.borrar());
       assert.doesNotThrow(() => guardado.galeria.desbloquear("fuego"));
       assert.deepEqual(guardado.galeria.lista(), []);
@@ -126,13 +126,13 @@ test("el almacén del navegador guarda y borra con el storage que recibe", () =>
   const storage = { getItem: k => (mapa.has(k) ? mapa.get(k) : null), setItem: (k, v) => mapa.set(k, String(v)), removeItem: k => mapa.delete(k) };
   for (const almacen of [Almacen.navegador(storage), Almacen.navegador(() => storage)]) {
     assert.equal(almacen.leer("a"), null);
-    almacen.escribir("a", "uno");
+    assert.equal(almacen.escribir("a", "uno"), true);
     assert.equal(almacen.leer("a"), "uno");
     almacen.borrar("a");
     assert.equal(almacen.leer("a"), null);
   }
   const guardado = Guardado.crear(Almacen.navegador(storage));
-  guardado.guardar(chico());
+  assert.equal(guardado.guardar(chico()), true);
   assert.equal(guardado.hayPartida(), true);
   assert.ok(mapa.has("humanidad.partida"));
   guardado.borrar();
@@ -145,7 +145,7 @@ test("datos corruptos dan null", () => {
   const guardado = Guardado.crear(almacen);
   guardado.guardar(chico());
   const bueno = JSON.parse(almacen.leer("humanidad.partida"));
-  const malos = ["{", "null", "42", "\"texto\"", "[]", JSON.stringify({ ...bueno, acciones: "no" }), JSON.stringify({ ...bueno, pasos: -1 }),
+  const malos = ["{", "null", "42", "\"texto\"", "[]", "{}", JSON.stringify({ a: 1 }), JSON.stringify({ v: "1", version: "1" }), JSON.stringify({ ...bueno, acciones: "no" }), JSON.stringify({ ...bueno, pasos: -1 }),
     JSON.stringify({ ...bueno, semilla: "7" }), JSON.stringify({ ...bueno, acciones: [{ paso: 1 }] }), JSON.stringify({ ...bueno, dificultad: 3 })];
   for (const texto of malos) {
     almacen.escribir("humanidad.partida", texto);

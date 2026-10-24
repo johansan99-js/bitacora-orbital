@@ -6,13 +6,13 @@
 // Datos = { v: 1, version: REGLAS_HUMANIDAD.version, semilla, origen, dificultad, pasos, acciones: [{ paso, decision, opcion }] }
 // v es el formato de los Datos; version, la de las reglas. Si alguna no es la de ahora, cargar() da { error: "version" }.
 
-// Almacen = { leer(clave) → string | null, escribir(clave, texto), borrar(clave) }
+// Almacen = { leer(clave) → string | null, escribir(clave, texto) → true si se escribió, borrar(clave) }
 const Almacen = (() => {
   function memoria() {
     const mapa = new Map();
     return {
       leer: clave => (mapa.has(clave) ? mapa.get(clave) : null),
-      escribir(clave, texto) { mapa.set(clave, String(texto)); },
+      escribir(clave, texto) { mapa.set(clave, String(texto)); return true; },
       borrar(clave) { mapa.delete(clave); }
     };
   }
@@ -27,8 +27,8 @@ const Almacen = (() => {
         catch (e) { return null; }
       },
       escribir(clave, texto) {
-        try { const s = obtener(); if (s) s.setItem(clave, String(texto)); }
-        catch (e) { console.warn("No se pudo guardar:", e && e.message); }
+        try { const s = obtener(); if (!s) return false; s.setItem(clave, String(texto)); return true; }
+        catch (e) { console.warn("No se pudo guardar:", e && e.message); return false; }
       },
       borrar(clave) {
         try { const s = obtener(); if (s) s.removeItem(clave); }
@@ -64,17 +64,20 @@ const Guardado = (() => {
     function cargar() {
       const d = leerJSON(almacen, CLAVE_PARTIDA);
       if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+      // Sin ningún número de versión no es una partida guardada: basura
+      if (!Number.isFinite(d.v) && !Number.isFinite(d.version)) return null;
       if (d.v !== FORMATO || d.version !== ReglasRef.version) return { error: "version" };
       if (!valido(d)) return null;
       return { v: d.v, version: d.version, semilla: d.semilla, origen: d.origen, dificultad: d.dificultad, pasos: d.pasos,
         acciones: d.acciones.map(a => ({ paso: a.paso, decision: a.decision, opcion: a.opcion })) };
     }
 
+    // true si quedó guardada (la app puede avisar «no se pudo guardar»)
     function guardar(juego) {
       const e = juego.estado();
       const datos = { v: FORMATO, version: ReglasRef.version, semilla: e.semilla, origen: e.origenes[0], dificultad: e.dificultad,
         pasos: e.pasos, acciones: juego.acciones() };
-      almacen.escribir(CLAVE_PARTIDA, JSON.stringify(datos));
+      return almacen.escribir(CLAVE_PARTIDA, JSON.stringify(datos)) === true;
     }
 
     // Vuelve a jugar la partida sin reloj hasta datos.pasos, con las elecciones guardadas en orden. Una decisión sin acción solo
