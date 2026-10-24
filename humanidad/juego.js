@@ -409,7 +409,7 @@ const Juego = (() => {
       decisionPendiente: () => cola[0] ?? null,
       elegir,
       avanzarSinReloj,
-      estado: () => ({ año: motor.año(), pasos, origenes: origenes.slice(), dificultad,
+      estado: () => ({ año: motor.año(), pasos, semilla, origenes: origenes.slice(), dificultad,
         bonos: { jugador: { ...bonos[0] }, rival: { ...bonos[1] }, texto: dif.texto }, jugador: vistaPueblo(0), rival: vistaPueblo(1) }),
       terminado: () => fin !== null,
       resultado,
