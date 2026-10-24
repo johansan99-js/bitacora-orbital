@@ -1,7 +1,8 @@
 // Escena 3D de la escala "La Tierra": globo con hielo y costas antiguas, bandas que caminan y luces de la partida.
 const VistaTierra = (() => {
   const R = 10, D2R = Math.PI / 180, MAX_BANDAS = 3000, MAX_LUCES = 20000;
-  // Colores de las bandas y luces: cálido de siempre, y celeste donde tu pueblo es mayoría (modo "Tu pueblo")
+  // Colores de las bandas y luces: cálido de siempre, y celeste donde tu pueblo es mayoría (modo "Tu pueblo"). Con varios
+  // pueblos guiados, cada uno con el suyo (`colores[k]`; «Humanidad» pasa celeste y naranja)
   const CALIDO = [1, 0xc2 / 255, 0x7a / 255], CELESTE = [0x7f / 255, 0xd8 / 255, 1], LUZ = [1, 0.78, 0.45];
 
   // Escribe en arr el punto k de latitud y longitud dadas sobre una esfera de radio `radio`, con la misma
@@ -17,7 +18,7 @@ const VistaTierra = (() => {
   // Azar fijo por número: cada celda reparte sus luces siempre en los mismos lugares
   const hash = n => { const s = Math.sin(n * 12.9898) * 43758.5453, t = Math.sin(n * 78.233) * 12345.6789; return [s - Math.floor(s), t - Math.floor(t)]; };
 
-  function crear({ partida, historia, cargarTextura, respaldo, punto, fondo, aspectK, reduceMotion, pixelRatio }) {
+  function crear({ partida, historia, cargarTextura, respaldo, punto, fondo, aspectK, reduceMotion, pixelRatio, colores = [CELESTE] }) {
     const scene = new THREE.Scene();
     fondo(scene);
     const sol = new THREE.Vector3(1, 0.25, 0.4).normalize();
@@ -111,11 +112,16 @@ const VistaTierra = (() => {
       bandasGeo.setDrawRange(0, nBandas);
       pintarBandas();
     }
-    // Colorea cada banda según si su celda es de tu pueblo (sin crear nada: solo escribe en bCol)
+    // El color del pueblo guiado que es mayoría en la celda i, o `otro` (pbs: motor.pueblos(), [] en el modo Historia)
+    function colorDe(pbs, i, otro) {
+      for (let k = 0; k < pbs.length; k++) if (pbs[k].mayoria(i)) return colores[k] ?? CELESTE;
+      return otro;
+    }
+    // Colorea cada banda según de qué pueblo es su celda (sin crear nada: solo escribe en bCol)
     function pintarBandas() {
-      const pb = partida.motor().pueblo();
+      const pbs = partida.motor().pueblos();
       for (let b = 0; b < nBandas; b++) {
-        const col = pb !== null && pb.mayoria(bCelda[b]) ? CELESTE : CALIDO;
+        const col = colorDe(pbs, bCelda[b], CALIDO);
         bCol[b * 3] = col[0]; bCol[b * 3 + 1] = col[1]; bCol[b * 3 + 2] = col[2];
       }
       bandasGeo.attributes.color.needsUpdate = true;
@@ -158,12 +164,12 @@ const VistaTierra = (() => {
     luces.frustumCulled = false;
     scene.add(luces);
     function encenderLuces() {
-      const c = partida.motor().celdas, G = c.grados, pb = partida.motor().pueblo();
+      const c = partida.motor().celdas, G = c.grados, pbs = partida.motor().pueblos();
       let k = 0;
       for (const i of c.tierra) {
         const e = c.etapa[i];
         if (e < 2) continue;
-        const col = pb !== null && pb.mayoria(i) ? CELESTE : LUZ;
+        const col = colorDe(pbs, i, LUZ);
         const brillo = Math.min(1, Math.max(0.15, (Math.log10(c.poblacion[i]) - 3) / 5));
         const puntos = e === 2 ? 1 : e === 3 ? 3 : 5;
         for (let p = 0; p < puntos && k < MAX_LUCES; p++, k++) {
@@ -232,17 +238,22 @@ const VistaTierra = (() => {
     }
 
     pintarCapas(); repartirBandas(); encenderLuces();
-    // La celda con más tuyos (null en modo Historia o si no queda ninguno)
-    function centroPueblo() {
-      const m = partida.motor(), pb = m.pueblo();
+    // La celda con más gente del pueblo guiado k (null en modo Historia, si no existe o si no le queda nadie)
+    function centroPueblo(k = 0) {
+      const m = partida.motor(), pb = m.pueblos()[k] ?? null;
       if (pb === null) return null;
       const c = m.celdas, tu = pb.tuyos;
       let mejor = -1, max = 0;
       for (const i of c.tierra) if (tu[i] > max) { max = tu[i]; mejor = i; }
       return mejor < 0 ? null : { lat: c.lat[mejor], lon: c.lon[mejor] };
     }
+    // Pone al día capas, bandas y luces con la partida como está, sin avanzarla ni animar nada (para dibujar con el reloj en pausa)
+    function refrescar() {
+      añoCapas = añoGente = partida.motor().año();
+      pintarCapas(); repartirBandas(); encenderLuces(); moverBandas(0);
+    }
     return {
-      scene, objs, update, setCapa, centroPueblo, oclusor: globo,
+      scene, objs, update, refrescar, setCapa, centroPueblo, oclusor: globo,
       minD: R * 1.15, maxD: R * 6, near: R * 2.6, radio: R * 1.6,
       tgt: new THREE.Vector3(), anchor: new THREE.Vector3(),
       over: () => new THREE.Vector3(0, R * 0.9, R * 2.8).multiplyScalar(aspectK())

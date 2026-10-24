@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Humanidad — del primer fuego a la primera ciudad</title>
+<meta name="description" content="Guía a tu pueblo desde hace 300.000 años hasta la primera ciudad, contra una IA que juega con las mismas reglas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<!-- Las fuentes no frenan el primer pintado ni hacen falta sin red: mientras tanto (o sin ellas) se usan las del sistema -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syncopate:wght@400;700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="estilos.css?v=dev">
+</head>
+<body>
+
+<!-- Pantalla de título -->
+<main id="titulo" class="pantalla titulo">
+  <canvas id="titulo-escena" aria-hidden="true"></canvas>
+  <div class="titulo-contenido">
+    <h1 class="marca">Humanidad</h1>
+    <p class="lema">Del primer fuego a la primera ciudad</p>
+    <nav class="menu" aria-label="Menú principal">
+      <button type="button" id="btn-nueva" class="boton primario">Nueva partida</button>
+      <button type="button" id="btn-continuar" class="boton" disabled>Continuar</button>
+      <button type="button" id="btn-galeria" class="boton">Galería</button>
+      <button type="button" id="btn-salir" class="boton">Salir</button>
+    </nav>
+    <p id="titulo-estado" class="estado" role="status" aria-live="polite"></p>
+  </div>
+</main>
+
+<!-- Preparar la partida -->
+<dialog id="preparar" class="ventana" aria-labelledby="preparar-titulo">
+  <form id="form-preparar" method="dialog" novalidate>
+    <h2 id="preparar-titulo">Nueva partida</h2>
+    <fieldset class="origenes">
+      <legend>¿Dónde nace tu pueblo?</legend>
+      <label class="origen"><input type="radio" name="origen" value="0" checked><span><b class="origen-texto">Norte de África</b><small class="origen-detalle"></small></span></label>
+      <label class="origen"><input type="radio" name="origen" value="1"><span><b class="origen-texto">Este de África</b><small class="origen-detalle"></small></span></label>
+      <label class="origen"><input type="radio" name="origen" value="2"><span><b class="origen-texto">Sur de África</b><small class="origen-detalle"></small></span></label>
+    </fieldset>
+    <p class="nota">Tu rival, la IA, empezará en otro de los orígenes.</p>
+    <div class="campo">
+      <label for="dificultad">Dificultad</label>
+      <select id="dificultad" aria-describedby="dificultad-bonos">
+        <option value="facil">Fácil</option>
+        <option value="normal" selected>Normal</option>
+        <option value="dificil">Difícil</option>
+      </select>
+      <p id="dificultad-bonos" class="bonos" aria-live="polite"></p>
+    </div>
+    <div class="campo">
+      <label for="semilla">Semilla <span class="opcional">(opcional, para repetir una partida)</span></label>
+      <input id="semilla" type="text" inputmode="numeric" autocomplete="off" placeholder="Al azar" aria-describedby="semilla-error">
+      <p id="semilla-error" class="error" aria-live="polite"></p>
+    </div>
+    <div class="acciones">
+      <button type="button" id="btn-volver" class="boton">Volver</button>
+      <button type="submit" id="btn-empezar" class="boton primario">Empezar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- La partida -->
+<div id="juego" class="pantalla" hidden>
+  <canvas id="globo" role="img" aria-label="Globo terráqueo: tu pueblo en celeste y tu rival en naranja"></canvas>
+  <div id="interfaz-juego">
+    <section id="hud" class="panel" aria-label="Tu pueblo">
+      <h2 class="panel-titulo"><i class="muestra tu" aria-hidden="true"></i>Tu pueblo</h2>
+      <dl class="cifras">
+        <div><dt>Gente</dt><dd id="hud-gente">—</dd></div>
+        <div><dt>Saber</dt><dd id="hud-saber">—</dd></div>
+        <div><dt>Ánimo</dt><dd id="hud-animo">—</dd></div>
+        <div><dt>Puntos</dt><dd id="hud-puntos">—</dd></div>
+      </dl>
+      <p id="hud-rival" class="rival"><i class="muestra ia" aria-hidden="true"></i>Rival: —</p>
+      <p id="hud-bonos" class="bonos"></p>
+    </section>
+
+    <section id="panel-desc" class="panel" aria-label="Descubrimientos">
+      <h2 class="panel-titulo">Descubrimientos</h2>
+      <div id="desc-investigando" class="investigando"></div>
+      <h3>Ofertas</h3>
+      <ul id="desc-ofertas" class="lista"></ul>
+      <h3>Hechos</h3>
+      <ul id="desc-hechos" class="lista hechos"></ul>
+    </section>
+
+    <div class="reloj panel" role="group" aria-label="Reloj de la partida">
+      <button type="button" id="btn-lento" class="icono" aria-label="Más lento">«</button>
+      <button type="button" id="btn-play" class="icono play" aria-label="Pausar">❚❚</button>
+      <button type="button" id="btn-rapido" class="icono" aria-label="Más rápido">»</button>
+      <output id="fecha" aria-label="Fecha">—</output>
+      <output id="velocidad" aria-label="Velocidad">×1</output>
+      <button type="button" id="btn-bitacora" class="boton chico">Bitácora</button>
+      <button type="button" id="btn-menu" class="boton chico">Salir al título</button>
+    </div>
+  </div>
+
+  <!-- Tarjeta de decisión: el reloj está en pausa hasta elegir -->
+  <section id="tarjeta-decision" class="tarjeta" role="dialog" aria-modal="true" aria-labelledby="dec-titulo" aria-describedby="dec-texto" hidden>
+    <p id="dec-tipo" class="tipo"></p>
+    <h2 id="dec-titulo"></h2>
+    <p id="dec-texto"></p>
+    <p id="dec-prob" class="probabilidad" hidden></p>
+    <div id="dec-opciones" class="opciones"></div>
+  </section>
+
+  <!-- Tarjeta «Tú / La historia real / Por qué» -->
+  <section id="tarjeta-comparacion" class="tarjeta" role="dialog" aria-modal="true" aria-labelledby="cmp-titulo" hidden>
+    <p id="cmp-tipo" class="tipo"></p>
+    <h2 id="cmp-titulo"></h2>
+    <p id="cmp-tu" class="cmp tu"></p>
+    <p id="cmp-real" class="cmp real"></p>
+    <p id="cmp-porque" class="cmp porque"></p>
+    <p id="cmp-fuente" class="fuente"></p>
+    <div class="acciones">
+      <button type="button" id="cmp-bitacora" class="boton">Abrir la Bitácora</button>
+      <button type="button" id="cmp-seguir" class="boton primario">Seguir</button>
+    </div>
+  </section>
+</div>
+
+<!-- Avisos breves: no pausan -->
+<div id="avisos" class="avisos" aria-live="polite" aria-relevant="additions"></div>
+
+<!-- Bitácora de la partida -->
+<dialog id="bitacora" class="ventana ancha" aria-labelledby="bit-titulo">
+  <h2 id="bit-titulo">Bitácora</h2>
+  <p id="bit-datos" class="nota"></p>
+  <ol id="bit-lista" class="bitacora-lista"></ol>
+  <div class="acciones">
+    <button type="button" id="bit-cerrar" class="boton primario">Cerrar</button>
+  </div>
+</dialog>
+
+<!-- Final de la partida -->
+<dialog id="final" class="ventana ancha" aria-labelledby="fin-titulo" aria-describedby="fin-motivo">
+  <h2 id="fin-titulo"></h2>
+  <p id="fin-motivo" class="motivo"></p>
+  <div class="columnas">
+    <section aria-labelledby="fin-tu-titulo"><h3 id="fin-tu-titulo">Tú</h3><div id="fin-tu"></div></section>
+    <section aria-labelledby="fin-ia-titulo"><h3 id="fin-ia-titulo">La IA</h3><div id="fin-ia"></div></section>
+    <section aria-labelledby="fin-real-titulo"><h3 id="fin-real-titulo">La historia real</h3><div id="fin-real"></div></section>
+  </div>
+  <h3>Tu partida</h3>
+  <ol id="fin-linea" class="linea"></ol>
+  <p class="proxima">Tu humanidad está lista para la siguiente era… (próximamente)</p>
+  <div class="acciones">
+    <button type="button" id="fin-salir" class="boton">Volver al título</button>
+    <button type="button" id="fin-otra" class="boton primario">Otra partida</button>
+  </div>
+</dialog>
+
+<!-- Orden fijo: three.js, después el mundo y el motor de poblacion/ (datos.js antes de humanidad/puntos.js), después «Humanidad»
+     (azar, datos, reglas por sistema, juego, guardado, plataforma y la interfaz). La Tarea 13 agrega momentos.js antes de app.js. -->
+<script src="../vendor/three.min.js?v=dev"></script>
+<script src="../vendor/OrbitControls.js?v=dev"></script>
+<script src="../poblacion/mundo.js?v=dev"></script>
+<script src="../poblacion/datos.js?v=dev"></script>
+<script src="../poblacion/motor.js?v=dev"></script>
+<script src="../poblacion/efectos.js?v=dev"></script>
+<script src="../poblacion/pueblo-datos.js?v=dev"></script>
+<script src="../poblacion/pueblo.js?v=dev"></script>
+<script src="../poblacion/partida.js?v=dev"></script>
+<script src="../poblacion/vista.js?v=dev"></script>
+<script src="azar.js?v=dev"></script>
+<script src="datos/reglas.js?v=dev"></script>
+<script src="datos/descubrimientos.js?v=dev"></script>
+<script src="datos/rutas.js?v=dev"></script>
+<script src="datos/encuentros.js?v=dev"></script>
+<script src="datos/catastrofes.js?v=dev"></script>
+<script src="medidas.js?v=dev"></script>
+<script src="descubrimientos.js?v=dev"></script>
+<script src="rutas.js?v=dev"></script>
+<script src="encuentros.js?v=dev"></script>
+<script src="catastrofes.js?v=dev"></script>
+<script src="animo.js?v=dev"></script>
+<script src="rival.js?v=dev"></script>
+<script src="puntos.js?v=dev"></script>
+<script src="juego.js?v=dev"></script>
+<script src="guardado.js?v=dev"></script>
+<script src="plataforma.js?v=dev"></script>
+<script src="interfaz.js?v=dev"></script>
+<script src="dibujo.js?v=dev"></script>
+<script src="titulo.js?v=dev"></script>
+<script src="globo.js?v=dev"></script>
+<!-- (Tarea 13: momentos.js va aquí) -->
+<script src="app.js?v=dev"></script>
+</body>
+</html>
