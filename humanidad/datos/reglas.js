@@ -1,5 +1,6 @@
-// Reglas numéricas de «Humanidad» que no son de un catálogo: ánimo, rutas, encuentros y catástrofes (las tareas siguientes le agregan
-// secciones). Solo datos, sin lógica. Son valores del juego, no mediciones; se ajustan en la prueba de juego.
+// Reglas numéricas de «Humanidad» que no son de un catálogo: ánimo, rutas, encuentros, catástrofes, la IA rival y las
+// dificultades (las tareas siguientes le agregan secciones). Solo datos, sin lógica. Son valores del juego, no mediciones; se
+// ajustan en la prueba de juego.
 // "Seg" = segundos de reloj de la partida: los convierte a años `ctx.añosDe(seg)`, según la velocidad del momento.
 const REGLAS_HUMANIDAD = {
   // Cohesión de un pueblo (0–max). Baja `hambre` cada vez que su gente cae una fracción `caidaHambre` desde su último máximo;
@@ -20,6 +21,29 @@ const REGLAS_HUMANIDAD = {
   // menos de `superada` de su gente suma una crisis superada. «Buscar refugio» lleva su rumbo con ese `peso` y multiplica su
   // migración por `migracion` (como una ruta); hacia el ecuador (frío global), las vecinas más cerca del ecuador pesan `ecuador` veces
   // más (como «Huir al sur» de Tu pueblo)
-  catastrofes: { avisoSeg: 25, celdasDispersas: 60, animoPaso: 5, superada: 0.5, refugio: { peso: 6, migracion: 2, ecuador: 4 } }
+  catastrofes: { avisoSeg: 25, celdasDispersas: 60, animoPaso: 5, superada: 0.5, refugio: { peso: 6, migracion: 2, ecuador: 4 } },
+
+  // La IA rival (rival.js): el peso de cada etiqueta de opción según su perfil. Sin perfil, se sortea entre expansivo, sabio y
+  // cauto; equilibrado es el del jugador automático de la prueba de juego (pesa todo igual). `ruido`: cuánto azar se suma al
+  // puntaje de cada opción. En el encuentro con el otro pueblo, `presionar` solo si su gente supera `presionar` veces la del otro
+  // (y es expansivo); `animoMinimo`: en una crisis se salta la opción cuyo costo dejaría el ánimo por debajo
+  rival: {
+    ruido: 0.3, presionar: 1.3, animoMinimo: 25,
+    perfiles: {
+      expansivo:   { migrar: 1,   crecer: 0.6, mar: 0.5, frio: 0.4, saber: 0.2, animo: 0.2, ciudad: 0.3 },
+      sabio:       { migrar: 0.2, crecer: 0.5, mar: 0.2, frio: 0.2, saber: 1,   animo: 0.4, ciudad: 0.7 },
+      cauto:       { migrar: 0.1, crecer: 0.7, mar: 0.1, frio: 0.4, saber: 0.4, animo: 1,   ciudad: 0.3 },
+      equilibrado: { migrar: 0.5, crecer: 0.5, mar: 0.5, frio: 0.5, saber: 0.5, animo: 0.5, ciudad: 0.5 }
+    }
+  },
+
+  // Bonos de cada dificultad, visibles en pantalla (`texto`). saber: multiplica el saber del juego que gana ese pueblo;
+  // capacidad: Juego la pone como `capacidad: [{ donde: {}, valor }]` permanente en los efectos del rival. En Fácil el bono es
+  // para el jugador: la IA nunca juega con menos reglas que tú
+  dificultades: {
+    facil: { jugador: { saber: 1.15 }, rival: {}, texto: "Tu pueblo gana un 15 % más de saber." },
+    normal: { jugador: {}, rival: {}, texto: "Las mismas reglas para los dos." },
+    dificil: { jugador: {}, rival: { saber: 1.15, capacidad: 1.1 }, texto: "Tu rival gana un 15 % más de saber y su tierra alimenta un 10 % más." }
+  }
 };
 if (typeof module !== "undefined") module.exports = REGLAS_HUMANIDAD;
