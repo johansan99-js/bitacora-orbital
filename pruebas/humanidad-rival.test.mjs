@@ -20,6 +20,9 @@ const encuentroRival = () => ({ id: "encuentro-1-1", tipo: "encuentro", pueblo: 
   opciones: ENCUENTROS.rival.opciones.map(o => ({ id: o.id, texto: o.texto, detalle: o.detalle, etiquetas: o.etiquetas.slice() })) });
 const encuentroArcaico = () => ({ id: "encuentro-1-2", tipo: "encuentro", pueblo: 1, especie: "neandertales", titulo: "Encuentro",
   opciones: ENCUENTROS.arcaicos.opciones.map(o => ({ id: o.id, texto: o.texto, detalle: o.detalle, etiquetas: o.etiquetas.slice() })) });
+const encuentroLugar = () => { const l = ENCUENTROS.lugares.find(x => x.id === "blombos");
+  return { id: "encuentro-1-3", tipo: "encuentro", pueblo: 1, lugar: l.id, titulo: l.titulo,
+    opciones: l.opciones.map(o => ({ id: o.id, texto: o.texto, detalle: o.detalle, etiquetas: o.etiquetas.slice() })) }; };
 // Una crisis: reduce y costo como los calcula catastrofes.js (costa según la Medida del pueblo)
 const crisis = (costa = 0, cambiar = {}) => ({ id: "crisis-1-1", tipo: "crisis", pueblo: 1, catastrofe: "toba", titulo: "La erupción del Toba",
   opciones: CATASTROFES.opciones.map(o => ({ id: o.id, texto: o.texto, detalle: o.detalle, etiquetas: o.etiquetas.slice(),
@@ -27,7 +30,7 @@ const crisis = (costa = 0, cambiar = {}) => ({ id: "crisis-1-1", tipo: "crisis",
     costo: o.efecto.saber ? { saber: o.efecto.saber } : o.efecto.perder ? { perder: o.efecto.perder } : null, ...cambiar[o.id] })) });
 const vista = (yo = {}, otro = {}) => ({ yo: { gente: 1000, saber: 100, animo: 60, ...yo }, otro: { gente: 1000, saber: 100, animo: 60, ...otro }, medida: null });
 
-const variadas = () => [descubrir("fuego", "hachas", "lanzas"), ruta("levante", "arabia", "europa"), encuentroRival(), encuentroArcaico(),
+const variadas = () => [descubrir("fuego", "hachas", "lanzas"), ruta("levante", "arabia", "europa"), encuentroRival(), encuentroArcaico(), encuentroLugar(),
   crisis(0.3), descubrir("pieles", "intercambio", "pigmentos")];
 
 test("misma semilla, mismas decisiones", () => {
@@ -129,6 +132,7 @@ test("los avisos usan los nombres de los datos", () => {
   assert.equal(r.aviso(encuentroRival(), "presionar"), "Tu rival te presiona en la frontera.");
   assert.equal(r.aviso(encuentroRival(), "compartir"), "Tu rival eligió: Compartir saber.");
   assert.equal(r.aviso(encuentroArcaico(), "mezclarse"), null);
+  assert.equal(r.aviso(encuentroLugar(), encuentroLugar().opciones[0].id), null, "los lugares de África, como los arcaicos, no se avisan");
   assert.equal(r.aviso(crisis(0), "almacenar"), null);
   assert.throws(() => r.aviso(ruta("arabia"), "nada"), /opción/);
   assert.throws(() => r.decidir({ ...ruta("arabia"), opciones: [] }, vista()), /opciones/);

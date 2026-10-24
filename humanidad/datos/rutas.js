@@ -8,7 +8,7 @@
 // duracion (años del rumbo), cruce (multiplica los cruces de mar mientras dura). condicion: plantilla con datos del clima de
 // ahora, que rellena rutas.js: {nivel} (metros bajo el nivel de hoy), {glacial} (% de la intensidad glacial), y
 // {dato?texto si|texto no} con sahara (Sahara verde), puente_<id> (puente de historia.puentes abierto) o arcaicos_<id>
-// (esa especie vive en las cajas de llegada). momento: la escena ilustrada que Juego abre al tomarla (si tiene una).
+// (esa especie vive en las cajas de llegada). abre: uno de esos datos de sí o no; sin él verdadero, la ruta no se ofrece. momento: la escena ilustrada que Juego abre al tomarla (si tiene una).
 // Años en calendario (negativo = antes de Cristo); "hace N años" se cuenta desde el presente (2026), como en datos.js.
 const RUTAS = (() => {
   const PRESENTE = 2026;
@@ -84,7 +84,65 @@ const RUTAS = (() => {
       condicion: "El hielo del norte está al {glacial} % de su máximo.",
       real: { texto: "Las huellas de White Sands (Nuevo México) tienen entre 23.000 y 21.000 años, en pleno máximo glacial. La fecha todavía se discute.",
               fecha: hace(23000, 21000), fuente: "Bennett et al. (2021), Science 373" },
-      porque: "Los grandes hielos del norte de América cerraban o abrían el paso al sur. Simplificación del juego: la condición usa la intensidad glacial de todo el planeta." }
+      porque: "Los grandes hielos del norte de América cerraban o abrían el paso al sur. Simplificación del juego: la condición usa la intensidad glacial de todo el planeta." },
+
+    // --- Dentro de África: llevan desde cada origen (Marruecos, Etiopía, Sudáfrica) hacia las puertas de salida. África es una
+    // región de origen y no da puntos: su valor es acercar al pueblo al Sinaí (Levante) o a Bab el-Mandeb (Arabia). Ninguna
+    // llegada toca un origen, para que no se cierren al empezar. Las del norte solo se abren con el Sahara verde: con el Sahara
+    // seco, el empuje mandaba a la gente al desierto y el pueblo del Magreb se extinguía ---
+    { id: "costa_norte", nombre: "La costa del norte de África", region: "africa", requiere: [], abre: "sahara",
+      puerta: [27, 36, -12, 12], destino: { lat: 29, lon: 31 }, llegada: [[24, 32, 28, 34]],
+      efecto: { perder: 0.05, duracion: 10000 }, etiquetas: ["migrar", "mar"],
+      detalle: "Tu gente sigue la costa hacia el Nilo por 10.000 años; pierdes el 5 %.",
+      condicion: "El Sahara está {sahara?verde: hay agua en el camino|seco: casi no hay agua en el camino}.",
+      real: { texto: "En la cueva de Haua Fteah, en la costa de Libia, hay capas con herramientas de piedra de muchas épocas: la costa del Mediterráneo fue lugar de paso y de refugio.",
+              fecha: null, fuente: "Douka et al. (2014), Journal of Human Evolution 66" },
+      porque: "Entre el Magreb y Egipto, la costa es la franja con más agua del desierto. En el juego, la ruta solo se ofrece con el Sahara verde y empuja a tu gente hacia el Nilo, donde empieza el camino del Levante." },
+
+    { id: "sahara_verde", nombre: "El Sahara verde", region: "africa", requiere: [], abre: "sahara",
+      puerta: [27, 36, -12, 12], destino: { lat: 13, lon: 15 }, llegada: [[8, 16, 0, 24]],
+      efecto: { perder: 0.08, duracion: 10000 }, etiquetas: ["migrar"],
+      detalle: "Cruzas el Sahara hacia el lago Chad por 10.000 años; pierdes el 8 %.",
+      condicion: "El Sahara está {sahara?verde: hay lagos y ríos por el camino|seco: casi no hay agua por el camino}.",
+      real: { texto: "En las épocas húmedas, el Sahara tuvo lagos y ríos que formaban corredores verdes de norte a sur. Por ellos pudieron moverse los animales y la gente.",
+              fecha: null, fuente: "Drake et al. (2011), PNAS 108" },
+      porque: "El Sahara no siempre fue un desierto. En el juego, esta ruta solo se ofrece mientras el Sahara está verde." },
+
+    { id: "nilo", nombre: "El valle del Nilo", region: "africa", requiere: [],
+      puerta: [4, 20, 0, 38], destino: { lat: 27, lon: 31 }, llegada: [[24, 32, 28, 34]],
+      efecto: { perder: 0.05, duracion: 10000 }, etiquetas: ["migrar"],
+      detalle: "Tu gente baja por el Nilo hacia Egipto por 10.000 años; pierdes el 5 %.",
+      condicion: "El Sahara está {sahara?verde|seco}: el Nilo lleva agua siempre.",
+      real: { texto: "En Taramsa Hill, junto al Nilo en Egipto, se halló el entierro de un niño de nuestra especie de la Edad de Piedra Media. El valle del Nilo fue un camino con agua a través del desierto.",
+              fecha: null, fuente: "Vermeersch et al. (1998), Antiquity 72" },
+      porque: "El Nilo cruza el Sahara de sur a norte y llega hasta el Sinaí. En el juego, la ruta lleva a tu gente hacia la puerta del Levante." },
+
+    { id: "costa_oriental", nombre: "La costa del océano Índico", region: "africa", requiere: [],
+      puerta: [-36, -20, 12, 36], destino: { lat: -3, lon: 39 }, llegada: [[-10, 2, 36, 42]],
+      efecto: { perder: 0.05, duracion: 10000 }, etiquetas: ["migrar", "mar"],
+      detalle: "Tu gente sube por la costa hacia Kenia por 10.000 años; pierdes el 5 %.",
+      condicion: "El mar está {nivel} m más bajo que hoy: la costa avanza.",
+      real: { texto: "La cueva de Panga ya Saidi, cerca de la costa de Kenia, tiene restos de ocupación humana de los últimos 78.000 años: la costa oriental fue un lugar donde vivir, y también un camino.",
+              fecha: null, fuente: "Shipton et al. (2018), Nature Communications 9" },
+      porque: "La costa da comida todo el año y no tiene grandes barreras. En el juego, la ruta lleva a tu gente hacia el este de África, cerca del Cuerno." },
+
+    { id: "interior_lagos", nombre: "Hacia los Grandes Lagos", region: "africa", requiere: [],
+      puerta: [-36, -20, 12, 36], destino: { lat: -1, lon: 30 }, llegada: [[-8, 4, 26, 34]],
+      efecto: { perder: 0.05, duracion: 10000 }, etiquetas: ["migrar"],
+      detalle: "Tu gente sube por el interior hacia los lagos por 10.000 años; pierdes el 5 %.",
+      condicion: "El frío glacial está al {glacial} % de su máximo: con más frío, África es más seca.",
+      real: { texto: "En Katanda (Congo), junto al río Semliki, se hallaron arpones de hueso fechados en unos 90.000 años, una edad que se discute. Los ríos y lagos del interior daban pesca.",
+              fecha: null, fuente: "Yellen et al. (1995), Science 268" },
+      porque: "Los Grandes Lagos son una tierra rica en agua en el centro de África. En el juego, la ruta lleva a tu gente hacia el este, camino del Cuerno." },
+
+    { id: "cuerno", nombre: "Hacia el Cuerno de África", region: "africa", requiere: [],
+      puerta: [-10, 6, 26, 42], destino: { lat: 11, lon: 39 }, llegada: [[8, 14, 34, 42]],
+      efecto: { perder: 0.03, duracion: 8000 }, etiquetas: ["migrar"],
+      detalle: "Tu gente sube hacia Etiopía por 8.000 años; pierdes el 3 %.",
+      condicion: "El mar está {nivel} m más bajo que hoy: el estrecho de Bab el-Mandeb se acorta.",
+      real: { texto: "En Etiopía están algunos de los restos más antiguos de nuestra especie: los de Omo Kibish tienen al menos 230.000 años.",
+              fecha: null, fuente: "Vidal et al. (2022), Nature 601" },
+      porque: "Desde las tierras altas de Etiopía, el mar Rojo y Bab el-Mandeb están cerca. En el juego, la ruta lleva a tu gente hacia la puerta de Arabia." }
   ];
 })();
 if (typeof module !== "undefined") module.exports = RUTAS;

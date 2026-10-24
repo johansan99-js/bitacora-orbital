@@ -50,6 +50,11 @@ const Rutas = (() => {
         mods: EfectosRef.traducir({ rumbo: { lat: r.destino.lat, lon: r.destino.lon, peso: R.peso }, migracion: R.migracion,
           ...(r.efecto.cruce ? { cruce: r.efecto.cruce } : {}) }) };
       x.condicion = compilar(r.condicion, motor, historia, r.id);
+      // abre: un dato de sí o no (como los de la condición) que debe ser verdadero para que la ruta se ofrezca
+      if (r.abre) {
+        x.abre = datoDe(r.abre, motor, historia);
+        if (!x.abre) throw new Error(`La ruta "${r.id}" se abre con un dato desconocido: ${r.abre}`);
+      }
       return x;
     });
     const porId = new Map(rutas.map(x => [x.r.id, x]));
@@ -64,7 +69,8 @@ const Rutas = (() => {
     function disponible(x, ctx) {
       if (tomadas.has(x.r.id) || llegadas.has(x.r.id)) return false;
       if (tocaCaja(x.llegada, ctx.medida.celdas)) { llegadas.add(x.r.id); return false; }
-      return ctx.año >= (vuelve.get(x.r.id) ?? -Infinity) && x.r.requiere.every(q => ctx.hechos.has(q)) && tocaCaja(x.puerta, ctx.medida.celdas);
+      return ctx.año >= (vuelve.get(x.r.id) ?? -Infinity) && x.r.requiere.every(q => ctx.hechos.has(q)) && (!x.abre || x.abre(x)) &&
+        tocaCaja(x.puerta, ctx.medida.celdas);
     }
 
     // Una decisión de ruta con las primeras `R.ofrecer` disponibles (en el orden del catálogo) y «Moverse solo». Con una oferta

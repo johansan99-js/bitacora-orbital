@@ -5,7 +5,7 @@
 const REGLAS_HUMANIDAD = {
   // Versión de las reglas: una partida guardada con otra versión no se restaura (guardado.js). Súbela con cualquier cambio de
   // reglas o catálogos que cambie lo que pasa con la misma semilla y las mismas elecciones
-  version: 2,
+  version: 3,
 
   // Cohesión de un pueblo (0–max). Baja `hambre` cada vez que su herencia (la gente de su linaje: ver animo.js) cae una fracción
   // `caidaHambre` desde su último máximo; sube `recupera` por cada `recuperaSeg` de reloj mientras esté por debajo de `inicial`;

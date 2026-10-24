@@ -7,6 +7,8 @@ const Rival = (() => {
   const ReglasRef = typeof REGLAS_HUMANIDAD !== "undefined" ? REGLAS_HUMANIDAD : require("./datos/reglas.js");
   // Los perfiles que puede tocar en suerte (equilibrado es el del jugador automático)
   const SORTEABLES = ["expansivo", "sabio", "cauto"];
+  // Un encuentro entre los dos pueblos guiados (no con arcaicos ni en un lugar de África)
+  const conElOtro = d => d.tipo === "encuentro" && !d.especie && !d.lugar;
 
   // semilla: la de la partida; perfil: uno de REGLAS_HUMANIDAD.rival.perfiles (sin él, se sortea entre SORTEABLES)
   function crear({ semilla, perfil, reglas = ReglasRef }) {
@@ -53,9 +55,9 @@ const Rival = (() => {
       const opciones = decision.opciones;
       if (!opciones || !opciones.length) throw new Error(`La decisión "${decision.id}" no tiene opciones`);
       if (decision.tipo === "crisis") return crisis(opciones, vista);
-      // Encuentro con el otro pueblo (los de arcaicos traen `especie`): presiona solo si es expansivo y mucho más grande;
-      // si sabe menos, comparte; si no, por puntaje sin presionar
-      if (decision.tipo === "encuentro" && !decision.especie) {
+      // Encuentro con el otro pueblo (los de arcaicos traen `especie`; los de los lugares de África, `lugar`): presiona solo
+      // si es expansivo y mucho más grande; si sabe menos, comparte; si no, por puntaje sin presionar
+      if (conElOtro(decision)) {
         const { yo, otro } = vista, hay = id => opciones.some(o => o.id === id);
         if (perfil === "expansivo" && yo.gente > R.presionar * otro.gente && hay("presionar")) return "presionar";
         if (yo.saber < otro.saber && hay("compartir")) return "compartir";
@@ -66,13 +68,13 @@ const Rival = (() => {
     }
 
     // El aviso breve para el jugador de lo que eligió el rival, con los nombres de los datos; null si no lo merece (moverse
-    // solo, los arcaicos, la preparación ante una crisis: esa la ve el jugador en la suya)
+    // solo, los arcaicos y los lugares de África, la preparación ante una crisis: esa la ve el jugador en la suya)
     function aviso(decision, opcionId) {
       const o = decision.opciones.find(x => x.id === opcionId);
       if (!o) throw new Error(`La decisión "${decision.id}" no tiene la opción "${opcionId}"`);
       if (decision.tipo === "ruta") return opcionId === "solo" ? null : `Tu rival tomó la ruta: ${o.texto}.`;
       if (decision.tipo === "descubrir") return `Tu rival descubrió: ${o.texto}.`;
-      if (decision.tipo === "encuentro" && !decision.especie) {
+      if (conElOtro(decision)) {
         return opcionId === "presionar" ? "Tu rival te presiona en la frontera." : `Tu rival eligió: ${o.texto}.`;
       }
       return null;

@@ -42,7 +42,8 @@ const GORE = /sangr|masacr|matanz|cadáver|degoll|tortur/i;
 test("los catálogos de rutas y encuentros son válidos", () => {
   const ids = RUTAS.map(r => r.id);
   assert.equal(new Set(ids).size, ids.length, "ids de ruta repetidos");
-  assert.deepEqual(ids, ["levante", "arabia", "europa", "asia_sur", "asia_oriental", "sahul", "beringia", "america"]);
+  assert.deepEqual(ids, ["levante", "arabia", "europa", "asia_sur", "asia_oriental", "sahul", "beringia", "america",
+    "costa_norte", "sahara_verde", "nilo", "costa_oriental", "interior_lagos", "cuerno"]);
   const regiones = new Map(HISTORIA.regiones.map(r => [r.id, r]));
   const descubrimientos = new Set(DESCUBRIMIENTOS.nodos.map(n => n.id));
   const caja = c => c.length === 4 && c[0] < c[1] && c[2] < c[3];
@@ -85,6 +86,30 @@ test("los catálogos de rutas y encuentros son válidos", () => {
   assert.deepEqual(arcaicos.opciones.map(o => o.id), ["evitar", "mezclarse", "competir"]);
   assert.deepEqual(rival.opciones.map(o => o.id), ["compartir", "comerciar", "evitar", "presionar"]);
   assert.deepEqual(Object.keys(arcaicos.especies).sort(), HISTORIA.arcaicos.map(a => a.id).sort());
+  // Lugares de África: ids únicos, cajas, fechas en orden, fuentes y tres opciones cortas que se pueden aplicar
+  const MOMENTOS = require("../humanidad/momentos.js");
+  const lugares = ENCUENTROS.lugares;
+  assert.ok(lugares.length >= 10);
+  assert.equal(new Set(lugares.map(l => l.id)).size, lugares.length, "ids de lugar repetidos");
+  for (const l of lugares) {
+    assert.ok(l.tu && l.titulo && l.texto && l.porque, l.id);
+    assert.ok(l.cajas.length > 0 && l.cajas.every(caja), `${l.id}: cajas`);
+    assert.ok((l.desde ?? -Infinity) < (l.hasta ?? Infinity) && (Number.isFinite(l.desde) || Number.isFinite(l.hasta)), `${l.id}: fechas`);
+    assert.ok(l.real.texto && l.real.fuente && /\(\d{4}\)/.test(l.real.fuente), `${l.id} sin fuente`);
+    assert.ok(l.real.fecha === null || (l.real.fecha.length === 2 && l.real.fecha[0] <= l.real.fecha[1]), `${l.id}: fecha`);
+    // Se ofrece desde la fecha real más antigua (un grupo) o hasta la más reciente (otra especie)
+    if (l.real.fecha) assert.ok(l.desde === l.real.fecha[0] || l.hasta === l.real.fecha[1], `${l.id}: ventana fuera de su fecha real`);
+    assert.ok(l.momento === null || MOMENTOS.LISTA.some(m => m.id === l.momento), `${l.id}: momento`);
+    assert.equal(l.opciones.length, 3, l.id);
+    assert.equal(new Set(l.opciones.map(o => o.id)).size, 3, l.id);
+    for (const o of l.opciones) {
+      assert.ok(o.texto && o.detalle && o.etiquetas.length > 0, `${l.id}/${o.id}`);
+      assert.ok(o.detalle.length <= 90, `${l.id}/${o.id}: detalle de ${o.detalle.length} caracteres`);
+      assert.ok(!o.efecto.mods || o.efecto.duracion > 0, `${l.id}/${o.id}: mods sin duración`);
+      if (o.efecto.mods) Efectos.traducir(o.efecto.mods);
+      for (const k of Object.keys(o.efecto)) assert.ok(["mods", "duracion", "animo", "saber", "perder"].includes(k), `${l.id}/${o.id}: ${k}`);
+    }
+  }
   for (const [id, e] of Object.entries(arcaicos.especies)) {
     assert.ok(e.fuente && e.etiquetas.length > 0, `${id} sin fuente o sin etiquetas`);
     Efectos.traducir(e.herencia);
@@ -118,6 +143,46 @@ test("en el mapa real, las puertas tienen tierra y cada llegada cae entera en la
   // Llegar a Nueva Guinea también cierra Sahul
   const sahul = rutaPorId.get("sahul");
   assert.ok(motor.celdasEnCajas(sahul.llegada).includes(motor.celdaDe(-5, 141)));
+});
+
+test("cada origen tiene al menos 2 rutas que salen de su celda, y las de África llevan a otra puerta sin cerrarse al empezar", () => {
+  const MUNDO = require("../poblacion/mundo.js");
+  const motor = Motor.crear(MUNDO, HISTORIA, { semilla: 1, pueblos: [{ origen: 0 }, { origen: 1 }] });
+  const origenes = HISTORIA.origenes.map(o => motor.celdaDe(o.lat, o.lon));
+  HISTORIA.origenes.forEach((o, k) => {
+    const desde = RUTAS.filter(r => r.requiere.length === 0 && motor.celdasEnCajas([r.puerta]).includes(origenes[k])).map(r => r.id);
+    assert.ok(desde.length >= 2, `${o.nombre}: solo ${desde.join(", ") || "ninguna"}`);
+  });
+  const africanas = RUTAS.filter(r => r.region === "africa");
+  assert.deepEqual(africanas.map(r => r.id), ["costa_norte", "sahara_verde", "nilo", "costa_oriental", "interior_lagos", "cuerno"]);
+  for (const r of africanas) {
+    const llegada = new Set(motor.celdasEnCajas(r.llegada));
+    const siguen = RUTAS.filter(x => x !== r && Array.from(motor.celdasEnCajas([x.puerta])).some(i => llegada.has(i)));
+    assert.ok(siguen.length > 0, `${r.id}: su llegada no toca ninguna otra puerta`);
+    for (const i of origenes) assert.ok(!llegada.has(i), `${r.id}: un origen cae en su llegada (se cerraría al empezar)`);
+  }
+  // Las cadenas: del Magreb al Nilo y de ahí al Levante; del sur por la costa al Cuerno y de ahí a Arabia
+  const toca = (id, otra) => { const p = new Set(motor.celdasEnCajas([rutaPorId.get(otra).puerta])); return Array.from(motor.celdasEnCajas(rutaPorId.get(id).llegada)).some(i => p.has(i)); };
+  assert.ok(toca("costa_norte", "levante"));
+  assert.ok(toca("sahara_verde", "nilo"));
+  assert.ok(toca("nilo", "levante"));
+  assert.ok(toca("costa_oriental", "cuerno"));
+  assert.ok(toca("interior_lagos", "cuerno"));
+  assert.ok(toca("cuerno", "arabia"));
+});
+
+test("en el mapa real, cada lugar de África tiene tierra y Marruecos y Sudáfrica tienen varios a lo largo de la partida", () => {
+  const MUNDO = require("../poblacion/mundo.js");
+  const motor = Motor.crear(MUNDO, HISTORIA, { semilla: 1, pueblos: [{ origen: 0 }, { origen: 1 }] });
+  for (const l of ENCUENTROS.lugares) assert.ok(motor.celdasEnCajas(l.cajas).length > 0, `${l.id}: sin tierra`);
+  for (const k of [0, 2]) {
+    const o = HISTORIA.origenes[k], i = motor.celdaDe(o.lat, o.lon);
+    const cerca = ENCUENTROS.lugares.filter(l => motor.celdasEnCajas(l.cajas).includes(i));
+    assert.ok(cerca.length >= 5, `${o.nombre}: ${cerca.map(l => l.id).join(", ")}`);
+    // Repartidos: alguno antes de hace 100.000 años, alguno entre 100.000 y 40.000, alguno después
+    const años = cerca.map(l => (Number.isFinite(l.desde) ? l.desde : l.hasta));
+    assert.ok(años.some(a => a < -100000) && años.some(a => a >= -100000 && a < -40000) && años.some(a => a >= -40000), `${o.nombre}: ${años}`);
+  }
 });
 
 test("las reglas de ánimo, rutas y encuentros", () => {
@@ -239,7 +304,7 @@ test("una ruta se cierra al llegar a su destino, aunque no se haya tomado", () =
   // Una celda en la puerta y otra ya en Siria (su caja de llegada): ya no se ofrece, ni aunque la gente de Siria se vaya
   assert.equal(rutas.revisar(ctxDePrueba({ medida: en(motor, [30, 32], [32, 38]) })), null);
   assert.equal(rutas.revisar(ctxDePrueba({ medida: en(motor, [30, 32]) })), null);
-  assert.deepEqual(rutas.estado(), { tomadas: [], llegadas: ["levante"], ofertas: [] });
+  assert.deepEqual(rutas.estado(), { tomadas: [], llegadas: ["levante", "costa_norte", "nilo"], ofertas: [] });
   // Una oferta abierta cuya ruta se cerró se descarta
   const otras = rutasDe(juego).rutas;
   const dec = otras.revisar(ctxDePrueba({ medida: en(motor, [30, 32]) }));
@@ -292,6 +357,20 @@ test("la condición cambia con el clima", () => {
     { motor: levante().motor, k: 0, historia: historiaDePrueba(), efectos: Efectos.crear({ aplicar: () => {} }) }), /magia/);
 });
 
+test("las rutas del norte de África solo se ofrecen con el Sahara verde", () => {
+  // En el Magreb: latitudes 34, 32, 30 y longitudes −10…4
+  const magreb = humedo => mundoEn(35, -11, [[32, -8], [30, 2]], { humedos: { cajas: [], tramos: humedo ? [[-1e7, 3000]] : [] } });
+  const seco = magreb(false);
+  assert.equal(rutasDe(seco).rutas.revisar(ctxDePrueba({ medida: en(seco.motor, [32, -8]) })), null);
+  const verde = magreb(true);
+  const dec = rutasDe(verde).rutas.revisar(ctxDePrueba({ medida: en(verde.motor, [32, -8]) }));
+  assert.deepEqual(dec.opciones.map(o => o.id), ["costa_norte", "sahara_verde", "solo"]);
+  assert.match(dec.opciones[1].condicion, /Sahara está verde/);
+  assert.deepEqual(RUTAS.filter(r => r.abre).map(r => [r.id, r.abre]), [["costa_norte", "sahara"], ["sahara_verde", "sahara"]]);
+  assert.throws(() => Rutas.crear([{ ...rutaPorId.get("nilo"), abre: "magia" }],
+    { motor: seco.motor, k: 0, historia: historiaDePrueba(), efectos: Efectos.crear({ aplicar: () => {} }) }), /magia/);
+});
+
 test("elegir con un id viejo o una opción que no existe lanza", () => {
   const juego = levante(), { motor } = juego;
   const { rutas } = rutasDe(juego);
@@ -304,14 +383,14 @@ test("elegir con un id viejo o una opción que no existe lanza", () => {
 // --- Encuentros ---
 
 // La tira con los dos pueblos guiados juntos (en −2 y 0) y gente común lejos
-function vecinos() {
+function vecinos(catalogo = ENCUENTROS) {
   const historia = historiaDePrueba({ origenes: [{ nombre: "A", lat: 0, lon: -2, personas: 3000 }, { nombre: "B", lat: 0, lon: 0, personas: 3000 },
     { nombre: "C", lat: 0, lon: 8, personas: 3000 }] });
   const motor = Motor.crear(tira(), historia, { semilla: 7, params: SIN_AZAR, pueblos: [{ origen: 0 }, { origen: 1 }] });
   const e = [0, 1].map(k => efectosQueAnotan(motor, k));
   const conArcaicos = { ...historia, arcaicos: [{ id: "neandertales", nombre: "Neandertales", hito: null, cajas: [] },
     { id: "denisovanos", nombre: "Denisovanos", hito: null, cajas: [] }] };
-  const encuentros = Encuentros.crear(ENCUENTROS, { motor, historia: conArcaicos, efectos: e.map(x => x.efectos) });
+  const encuentros = Encuentros.crear(catalogo, { motor, historia: conArcaicos, efectos: e.map(x => x.efectos) });
   const m = [0, 1].map(k => Medidas.crear(motor, historia, k).medir());
   return { motor, historia, encuentros, e, m };
 }
@@ -448,6 +527,73 @@ test("encuentros: los arcaicos van antes que el rival y los errores se avisan", 
   assert.equal(encuentros.revisar(0, ctxDePrueba({ medida }), m[1]).especie, undefined);
   assert.throws(() => Encuentros.crear(ENCUENTROS, { motor: null, historia: historiaDePrueba({ arcaicos: [{ id: "floresiensis", nombre: "Floresiensis", hito: null, cajas: [] }] }),
     efectos: [] }), /floresiensis/);
+});
+
+// Blombos, puesto en la punta oeste de la tira (lon −2) entre −100.000 y −50.000
+const blombosEnLaTira = () => {
+  const base = ENCUENTROS.lugares.find(l => l.id === "blombos");
+  return { base, catalogo: { ...ENCUENTROS, lugares: [{ ...base, cajas: [[-1, 1, -3, -1]], desde: -100000, hasta: -50000 }] } };
+};
+
+test("un lugar de África se ofrece una vez a cada pueblo, con su gente en la caja y dentro de sus fechas", () => {
+  const { base, catalogo } = blombosEnLaTira();
+  const { motor, encuentros, e } = vecinos(catalogo);
+  const ctx = (año, ...puntos) => ctxDePrueba({ año, medida: en(motor, ...puntos) });
+  assert.equal(encuentros.revisar(0, ctx(-120000, [0, -2]), null), null, "antes de su fecha");
+  assert.equal(encuentros.revisar(0, ctx(-90000, [0, 4]), null), null, "fuera de su caja");
+  const dec = encuentros.revisar(0, ctx(-90000, [0, 4], [0, -2]), null);
+  assert.equal(dec.tipo, "encuentro");
+  assert.equal(dec.lugar, "blombos");
+  assert.equal(dec.especie, undefined);
+  assert.equal(dec.titulo, base.titulo);
+  assert.equal(dec.texto, base.texto);
+  assert.deepEqual(dec.opciones.map(o => o.id), base.opciones.map(o => o.id));
+  assert.deepEqual(dec.opciones.map(o => o.etiquetas), base.opciones.map(o => o.etiquetas));
+  assert.equal(encuentros.revisar(0, ctx(-90000, [0, -2]), null), dec, "abierta, la misma");
+  // Elegir: sus mods por su duración y sus consecuencias, solo para quien elige
+  const o = base.opciones.find(x => x.efecto.mods);
+  const r = encuentros.elegir(dec.id, o.id, { saber: [200, 50] });
+  assert.deepEqual(e[0].efectos.activos().map(a => [a.origen, a.hasta]), [[`lugar:blombos:${o.id}`, -90000 + o.efecto.duracion]]);
+  assert.equal(e[1].anotado.mods, null, "el otro pueblo no cambia");
+  const esperadas = [];
+  if (o.efecto.saber) esperadas.push({ tipo: "saber", pueblo: 0, valor: o.efecto.saber * 200 });
+  if (o.efecto.perder) esperadas.push({ tipo: "perder", pueblo: 0, valor: o.efecto.perder });
+  if (o.efecto.animo) esperadas.push({ tipo: "animo", pueblo: 0, valor: o.efecto.animo });
+  assert.deepEqual(r.consecuencias, esperadas);
+  assert.deepEqual(r.comparacion.real, base.real);
+  assert.equal(r.comparacion.porque, base.porque);
+  assert.equal(r.comparacion.tu.texto, `${base.tu}, tu pueblo eligió: ${o.texto}.`);
+  assert.equal(r.momento, base.momento);
+  // Una vez por pueblo: el otro tiene el suyo
+  assert.equal(encuentros.revisar(0, ctx(-80000, [0, -2]), null), null);
+  assert.deepEqual(encuentros.estado().pueblos.map(p => p.lugares), [["blombos"], []]);
+  assert.equal(encuentros.revisar(1, ctx(-80000, [0, -2]), null).id, "encuentro-1-1");
+  // Pasada su fecha, ya no
+  const tarde = vecinos(catalogo);
+  assert.equal(tarde.encuentros.revisar(0, ctx(-40000, [0, -2]), null), null);
+  // Una opción sin mods no deja efectos
+  const otra = vecinos(catalogo), sinMods = base.opciones.find(x => !x.efecto.mods);
+  const d2 = otra.encuentros.revisar(0, ctx(-90000, [0, -2]), null);
+  otra.encuentros.elegir(d2.id, sinMods.id, { saber: [100, 0] });
+  assert.deepEqual(otra.e[0].efectos.activos(), []);
+});
+
+test("encuentros: los arcaicos van antes que los lugares, y los lugares antes que el rival", () => {
+  const { catalogo } = blombosEnLaTira();
+  const { motor, encuentros, m } = vecinos(catalogo);
+  const medida = { ...m[0], celdas: Int32Array.of(motor.celdaDe(0, -2)), arcaicoVecino: "neandertales" };
+  const ctx = ctxDePrueba({ año: -90000, medida });
+  const d1 = encuentros.revisar(0, ctx, m[1]);
+  assert.equal(d1.especie, "neandertales");
+  encuentros.elegir(d1.id, "evitar", { saber: [0, 0] });
+  const d2 = encuentros.revisar(0, ctx, m[1]);
+  assert.equal(d2.lugar, "blombos");
+  encuentros.elegir(d2.id, d2.opciones[0].id, { saber: [0, 0] });
+  const d3 = encuentros.revisar(0, ctx, m[1]);
+  assert.ok(d3 && !d3.especie && !d3.lugar, "después, el rival");
+  assert.equal(encuentros.estado().rival, 1);
+  // Sin motor no se pueden mirar las cajas de los lugares
+  assert.throws(() => Encuentros.crear(ENCUENTROS, { historia: HISTORIA, efectos: [] }), /motor/);
 });
 
 // --- Ánimo ---

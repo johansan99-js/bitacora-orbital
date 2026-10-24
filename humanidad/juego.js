@@ -64,7 +64,7 @@ const Juego = (() => {
     const arboles = [0, 1].map(k => DescubrimientosRef.crear(cat.descubrimientos, { motor, k, historia, efectos: efectos[k] }));
     const rutas = [0, 1].map(k => RutasRef.crear(cat.rutas, { motor, k, historia, efectos: efectos[k], reglas: R }));
     const animos = [0, 1].map(() => AnimoRef.crear(R));
-    const encuentros = EncuentrosRef.crear(cat.encuentros, { historia, efectos, reglas: R });
+    const encuentros = EncuentrosRef.crear(cat.encuentros, { motor, historia, efectos, reglas: R });
     const catastrofes = CatastrofesRef.crear(cat.catastrofes, { motor, historia, rng: AzarRef.crear(AzarRef.derivar(semilla, "catastrofes")),
       efectos: efectosCrisis, reglas: R });
     const rival = RivalRef.crear({ semilla, reglas: R });
