@@ -37,6 +37,12 @@ const REGLAS_HUMANIDAD = {
     }
   },
 
+  // Puntos de avance (puntos.js): por cada descubrimiento, la maravilla, cada región sin `origen` de historia.regiones, cada
+  // crisis superada, cada llegada o descubrimiento antes que en la realidad (`adelanto`) y la ciudad; la población suma
+  // round(poblacion × log10(1 + gente / 1000)). Resultado: `empate` = diferencia que aún es victoria compartida, como fracción
+  // del mayor puntaje; `margen` = cuánto más que tú (en fracción de tus puntos) puede sacar la IA para que sea derrota ajustada
+  puntos: { descubrimiento: 10, maravilla: 30, region: 15, poblacion: 20, crisis: 10, adelanto: 5, ciudad: 25, empate: 0.01, margen: 0.25 },
+
   // Bonos de cada dificultad, visibles en pantalla (`texto`). saber: multiplica el saber del juego que gana ese pueblo;
   // capacidad: Juego la pone como `capacidad: [{ donde: {}, valor }]` permanente en los efectos del rival. En Fácil el bono es
   // para el jugador: la IA nunca juega con menos reglas que tú
