@@ -138,8 +138,9 @@ test("golpea más al pueblo grande y disperso", () => {
   // f_k = 0,4 × (0,5 + 0,5 × grande × disperso): 0,4 × (0,5 + 0,5 × 1 × 0,5) = 0,3 y 0,4 × (0,5 + 0,5 × ⅓ × ⅙) ≈ 0,2111
   assert.ok(Math.abs(g.perdidas[0] - 0.3) < 1e-9, String(g.perdidas[0]));
   assert.ok(Math.abs(g.perdidas[1] - 0.4 * (0.5 + 0.5 / 18)) < 1e-9, String(g.perdidas[1]));
-  // Los dos sobrevivieron con menos de la mitad perdida: crisis superada
-  assert.deepEqual(g.superada, [true, true]);
+  // Superada si perdió menos de `superada` de su gente (0,3 y 0,21: ninguno con 0,15)
+  assert.deepEqual(g.superada, g.perdidas.map(p => p < REGLAS_HUMANIDAD.catastrofes.superada));
+  assert.deepEqual(g.superada, [false, false]);
 });
 
 test("prepararse reduce la pérdida", () => {
@@ -159,6 +160,9 @@ test("prepararse reduce la pérdida", () => {
   });
   assert.ok(Math.abs(con.perdidas[0] - sin.perdidas[0] / 2) < 1e-12, `${con.perdidas[0]} vs ${sin.perdidas[0]}`);
   assert.equal(con.perdidas[1], sin.perdidas[1], "el otro pueblo no cambia");
+  // Prepararse es lo que la deja superada: sin almacenar se pierde un 20 % (más que `superada`), almacenando, un 10 %
+  assert.deepEqual(sin.superada, [false, false]);
+  assert.deepEqual(con.superada, [true, false]);
   // Almacenar cuesta el 15 % del saber
   assert.deepEqual(elegido.consecuencias, [{ tipo: "saber", pueblo: 0, fraccion: 0.15 }]);
   assert.ok(elegido.comparacion.real.fuente && elegido.comparacion.tu.texto);

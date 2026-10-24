@@ -71,7 +71,8 @@ const Juego = (() => {
     const nodos = new Map(cat.descubrimientos.nodos.map(n => [n.id, n]));
     const regiones = new Map(historia.regiones.map(r => [r.id, r]));
     const hitosReales = new Map((historia.hitos || []).map(h => [h.id, h.real]));
-    const escala = cat.descubrimientos.reglas.escala;
+    // El saber del juego crece con la gente, pero menos que en proporción (ver datos/descubrimientos.js): sin `exponente`, 1
+    const { escala, exponente = 1 } = cat.descubrimientos.reglas;
 
     // --- Estado ---
     // Por pueblo: medida (la del último paso) y genteAntes (la gente del paso anterior, para congelar los puntos de un extinto);
@@ -248,7 +249,9 @@ const Juego = (() => {
       for (const p of pueblos) {
         if (!p.vivo) continue;
         const k = p.k, ganado = motor.pueblos()[k].saberGanado();
-        const s = (ganado - p.saberVisto) * escala * (bonos[k].saber ?? 1) * efectos[k].extra("saber") + p.pendiente;
+        // Por persona, el saber del motor (con sus conexiones y su agricultura) × la gente que lo ganó elevada a `exponente`
+        const porGente = exponente === 1 ? 1 : Math.pow(Math.max(1, p.genteAntes), exponente - 1);
+        const s = (ganado - p.saberVisto) * porGente * escala * (bonos[k].saber ?? 1) * efectos[k].extra("saber") + p.pendiente;
         p.saberVisto = ganado; p.pendiente = 0;
         const r = arboles[k].avanzar(s, ctx(k));
         if (!r) continue;

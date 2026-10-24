@@ -68,7 +68,7 @@ const CATASTROFES = (() => {
                 fecha: [hace(8300), hace(8100)], fuente: "Weninger et al. (2008), Documenta Praehistorica 35" },
         porque: "En el juego golpea las tierras del puente de Doggerland. En la realidad el mar llevaba miles de años subiendo; el tsunami fue el golpe final." },
 
-      { id: "sequia_sahara", nombre: "La sequía del Sahara", tipo: "azar", tasa: 1 / 20000, ventana: 500, probabilidad: 0.7, soloSeco: true,
+      { id: "sequia_sahara", nombre: "La sequía del Sahara", tipo: "azar", tasa: 1 / 100000, ventana: 500, probabilidad: 0.7, soloSeco: true,
         zonas: [{ cajas: [[15, 32, -17, 35]], fraccion: 0.30 }],
         refugio: { lat: 8, lon: 5, nombre: "el Sahel y sus ríos" }, duracion: 2000,
         texto: "Las lluvias fallan sobre el Sahara y los lagos se encogen. El desierto podría volver.",
@@ -76,7 +76,7 @@ const CATASTROFES = (() => {
                 fecha: [hace(6000), hace(5000)], fuente: "deMenocal et al. (2000), Quaternary Science Reviews 19" },
         porque: "Simplificación del juego: puede llegar en cualquier momento fuera de los tramos húmedos del Sahara. En la realidad, las lluvias seguían los cambios lentos de la órbita de la Tierra." },
 
-      { id: "sequia_regional", nombre: "Sequía en {region}", tipo: "azar", tasa: 1 / 15000, ventana: 500, probabilidad: 0.6,
+      { id: "sequia_regional", nombre: "Sequía en {region}", tipo: "azar", tasa: 1 / 70000, ventana: 500, probabilidad: 0.6,
         zonas: [{ region: "mas_gente", fraccion: 0.20 }],
         refugio: null, duracion: 1000,
         texto: "Varios años seguidos sin lluvias amenazan la región donde vive más gente. Las fuentes de agua podrían secarse.",

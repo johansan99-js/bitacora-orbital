@@ -5,11 +5,12 @@
 const REGLAS_HUMANIDAD = {
   // Versión de las reglas: una partida guardada con otra versión no se restaura (guardado.js). Súbela con cualquier cambio de
   // reglas o catálogos que cambie lo que pasa con la misma semilla y las mismas elecciones
-  version: 1,
+  version: 2,
 
-  // Cohesión de un pueblo (0–max). Baja `hambre` cada vez que su gente cae una fracción `caidaHambre` desde su último máximo;
-  // sube `recupera` por cada `recuperaSeg` de reloj mientras esté por debajo de `inicial`; por debajo de `umbral` el pueblo se
-  // divide (Juego suelta la fracción `parte` de su gente con soltarPueblo) y el ánimo vuelve a `tras`
+  // Cohesión de un pueblo (0–max). Baja `hambre` cada vez que su herencia (la gente de su linaje: ver animo.js) cae una fracción
+  // `caidaHambre` desde su último máximo; sube `recupera` por cada `recuperaSeg` de reloj mientras esté por debajo de `inicial`;
+  // por debajo de `umbral` el pueblo se divide (Juego suelta la fracción `parte` de su gente con soltarPueblo) y el ánimo vuelve
+  // a `tras`
   animo: { inicial: 60, max: 100, umbral: 20, tras: 40, parte: 0.3, caidaHambre: 0.2, hambre: -10, recupera: 2, recuperaSeg: 60 },
 
   // Rutas de migración: cuántas se ofrecen a la vez; tras cuántos segundos vuelve a ofrecerse una que no se eligió; cuánto pesa
@@ -22,10 +23,11 @@ const REGLAS_HUMANIDAD = {
 
   // Catástrofes: el aviso sale `avisoSeg` de reloj antes de su ventana; golpean más al pueblo grande y al disperso (disperso del
   // todo con `celdasDispersas` celdas o más); si la amenaza no ocurre, los avisados ganan `animoPaso`; un pueblo vivo que perdió
-  // menos de `superada` de su gente suma una crisis superada. «Buscar refugio» lleva su rumbo con ese `peso` y multiplica su
-  // migración por `migracion` (como una ruta); hacia el ecuador (frío global), las vecinas más cerca del ecuador pesan `ecuador` veces
-  // más (como «Huir al sur» de Tu pueblo)
-  catastrofes: { avisoSeg: 25, celdasDispersas: 60, animoPaso: 5, superada: 0.5, refugio: { peso: 6, migracion: 2, ecuador: 4 } },
+  // menos de `superada` de su gente suma una crisis superada (con 0,15 prepararse cuenta: sin prepararse, un pueblo grande y
+  // disperso pierde más que eso en casi todas; con 0,5 la superaban siempre). «Buscar refugio» lleva su rumbo con ese `peso` y
+  // multiplica su migración por `migracion` (como una ruta); hacia el ecuador (frío global), las vecinas más cerca del ecuador
+  // pesan `ecuador` veces más (como «Huir al sur» de Tu pueblo)
+  catastrofes: { avisoSeg: 25, celdasDispersas: 60, animoPaso: 5, superada: 0.15, refugio: { peso: 6, migracion: 2, ecuador: 4 } },
 
   // La IA rival (rival.js): el peso de cada etiqueta de opción según su perfil. Sin perfil, se sortea entre expansivo, sabio y
   // cauto; equilibrado es el del jugador automático de la prueba de juego (pesa todo igual). `ruido`: cuánto azar se suma al
@@ -52,7 +54,7 @@ const REGLAS_HUMANIDAD = {
   // son crisis pasan al menos `intervaloSeg` de reloj, y la primera no llega antes de `primeraDecisionSeg`. Sin ciudad, la
   // partida termina en el año `fin` (3000 a. C.)
   reloj: {
-    velocidades: [[-298000, 400], [-200000, 300], [-100000, 150], [-40000, 80], [-12000, 40], [-10000, 15]],
+    velocidades: [[-298000, 400], [-200000, 300], [-100000, 120], [-40000, 70], [-12000, 40], [-10000, 12]],
     primeraDecisionSeg: 12, intervaloSeg: 15, fin: -3000
   },
 
@@ -62,12 +64,13 @@ const REGLAS_HUMANIDAD = {
   prioridad: ["crisis", "encuentro", "ruta", "descubrir"],
 
   // Bonos de cada dificultad, visibles en pantalla (`texto`). saber: multiplica el saber del juego que gana ese pueblo;
-  // capacidad: Juego la pone como `capacidad: [{ donde: {}, valor }]` permanente en los efectos del rival. En Fácil el bono es
-  // para el jugador: la IA nunca juega con menos reglas que tú
+  // capacidad: Juego la pone como `capacidad: [{ donde: {}, valor }]` permanente en los efectos de ese pueblo. En Fácil el bono
+  // es para el jugador: la IA nunca juega con menos reglas que tú. Con un 15 % de saber solo, la dificultad casi no cambiaba
+  // quién gana (lo decide sobre todo de dónde sale cada pueblo); con un 30 % de saber y de tierra sí
   dificultades: {
-    facil: { jugador: { saber: 1.15 }, rival: {}, texto: "Tu pueblo gana un 15 % más de saber." },
+    facil: { jugador: { saber: 1.3, capacidad: 1.3 }, rival: {}, texto: "Tu pueblo gana un 30 % más de saber y su tierra alimenta un 30 % más." },
     normal: { jugador: {}, rival: {}, texto: "Las mismas reglas para los dos." },
-    dificil: { jugador: {}, rival: { saber: 1.15, capacidad: 1.1 }, texto: "Tu rival gana un 15 % más de saber y su tierra alimenta un 10 % más." }
+    dificil: { jugador: {}, rival: { saber: 1.3, capacidad: 1.3 }, texto: "Tu rival gana un 30 % más de saber y su tierra alimenta un 30 % más." }
   }
 };
 if (typeof module !== "undefined") module.exports = REGLAS_HUMANIDAD;

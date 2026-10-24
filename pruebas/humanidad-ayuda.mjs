@@ -27,7 +27,7 @@ export const efectosDe = (motor, k) => Efectos.crear({ aplicar: mods => motor.se
   bloqueoBase: Efectos.bits(DESCUBRIMIENTOS.reglas.bloqueoInicial) });
 
 // Una Medida sin motor: todo en cero salvo lo que se pase
-export const medidaFalsa = (extra = {}) => ({ total: 0, nCeldas: 0, celdas: new Int32Array(0), regiones: new Set(), costa: 0, fria: 0,
+export const medidaFalsa = (extra = {}) => ({ total: 0, herencia: 0, nCeldas: 0, celdas: new Int32Array(0), regiones: new Set(), costa: 0, fria: 0,
   agricolas: 0, densidadMax: 0, arcaicoVecino: null, fronteraCon: () => new Int32Array(0), ...extra });
 
 // Contexto de prueba (Ctx): un segundo de reloj = 100 años

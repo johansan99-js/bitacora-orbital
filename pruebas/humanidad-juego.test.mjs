@@ -15,7 +15,8 @@ const MUNDO = require("../poblacion/mundo.js"), HISTORIA = require("../poblacion
 // --- Catálogos y reglas de prueba ---
 const nodo = (id, costo, extra = {}) => ({ id, nombre: id, requiere: [], costo, etiquetas: [], texto: `${id}.`, efecto: {},
   real: { texto: "Real.", fecha: null, fuente: "Prueba" }, porque: "Porque.", ...extra });
-const arbolDe = (nodos, escala = DESCUBRIMIENTOS.reglas.escala) => ({ reglas: { ...DESCUBRIMIENTOS.reglas, escala }, nodos });
+// Con una escala propia, el saber es proporcional a la gente (exponente 1), como cuentan esas pruebas
+const arbolDe = (nodos, escala) => ({ reglas: escala === undefined ? DESCUBRIMIENTOS.reglas : { ...DESCUBRIMIENTOS.reglas, escala, exponente: 1 }, nodos });
 const catastrofesDe = (...lista) => ({ opciones: CATASTROFES.opciones, lista });
 const SIN_CATASTROFES = catastrofesDe();
 // Las reglas de la demo con otro reloj (y lo que se pase); sin encuentros con el rival salvo que se pidan
@@ -38,16 +39,18 @@ const eventosDe = juego => { const lista = []; juego.alEvento(e => lista.push(e)
 
 // --- Ritmo (mapa real) ---
 
-test("la primera decisión es de descubrir, ofrece el fuego y llega entre 10 y 60 s de reloj", () => {
-  const juego = Juego.crear(MUNDO, HISTORIA, { semilla: 1, origen: 1, presupuestoMs: Infinity });
-  let seg = 0;
-  while (!juego.decisionPendiente() && seg < 120) { juego.paso(0.1); seg += 0.1; }
-  const d = juego.decisionPendiente();
-  assert.ok(d, "no hubo decisión en dos minutos");
-  assert.equal(d.tipo, "descubrir");
-  assert.ok(d.opciones.some(o => o.id === "fuego"));
-  assert.ok(seg >= 10 && seg <= 60, `llegó a los ${seg.toFixed(1)} s`);
-  assert.equal(juego.reproduciendo(), false);
+test("la primera decisión es de descubrir, ofrece el fuego y llega entre 10 y 60 s de reloj, desde los tres orígenes", () => {
+  for (const origen of [0, 1, 2]) {
+    const juego = Juego.crear(MUNDO, HISTORIA, { semilla: 1, origen, presupuestoMs: Infinity });
+    let seg = 0;
+    while (!juego.decisionPendiente() && seg < 120) { juego.paso(0.1); seg += 0.1; }
+    const d = juego.decisionPendiente();
+    assert.ok(d, `origen ${origen}: no hubo decisión en dos minutos`);
+    assert.equal(d.tipo, "descubrir");
+    assert.ok(d.opciones.some(o => o.id === "fuego"));
+    assert.ok(seg >= 10 && seg <= 60, `origen ${origen}: llegó a los ${seg.toFixed(1)} s`);
+    assert.equal(juego.reproduciendo(), false);
+  }
 });
 
 // --- Pausa, elegir y la cola ---
@@ -239,6 +242,22 @@ test("un descubrimiento completado pausa con su comparación y su momento", () =
   assert.deepEqual(juego.estado().jugador.descubiertos.map(h => h.id), ["fuego"]);
 });
 
+test("el saber del juego: el del motor por persona × la gente que lo ganó elevada a exponente × escala", () => {
+  for (const exponente of [1, 0.4]) {
+    const arbol = { reglas: { ...DESCUBRIMIENTOS.reglas, escala: 3, exponente }, nodos: [nodo("caro", 1e12)] };
+    const juego = chico({ catalogos: { descubrimientos: arbol } });
+    const pb = juego.motor().pueblos()[0];
+    let esperado = 0;
+    for (let p = 1; p <= 40; p++) {
+      const antes = pb.saberGanado(), gente = pb.total();
+      juego.avanzarSinReloj({ hasta: p, decide: primera });
+      esperado += 3 * (pb.saberGanado() - antes) * Math.pow(gente, exponente - 1);
+    }
+    const saber = juego.estado().jugador.saber;
+    assert.ok(esperado > 0 && Math.abs(saber - esperado) <= 1e-9 * esperado, `exponente ${exponente}: ${saber} vs ${esperado}`);
+  }
+});
+
 test("sin ciudad, la partida termina en el 3000 a. C.", () => {
   const juego = chico({ catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos, 1) } });
   const eventos = eventosDe(juego);
@@ -256,8 +275,8 @@ test("sin ciudad, la partida termina en el 3000 a. C.", () => {
 test("las ciudades de la humanidad común no terminan la partida (mapa real)", () => {
   // Sin el descubrimiento de la ciudad nadie la funda: la partida llega a la fecha aunque el motor dé su primera ciudad antes
   const arbol = arbolDe(DESCUBRIMIENTOS.nodos.filter(n => n.id !== "ciudad"));
-  // (Con los valores de hoy, antes del ajuste de la Tarea 11, tu pueblo llega vivo al final desde el este de África)
-  const juego = Juego.crear(MUNDO, HISTORIA, { semilla: 1, origen: 1, presupuestoMs: Infinity, catalogos: { descubrimientos: arbol } });
+  // Desde Sudáfrica (origen 2), el que antes del ajuste de la Tarea 11 se extinguía siempre: ahora llega vivo al final
+  const juego = Juego.crear(MUNDO, HISTORIA, { semilla: 1, origen: 2, presupuestoMs: Infinity, catalogos: { descubrimientos: arbol } });
   let ciudadComun = null;
   juego.motor().alHito(h => { if (h.id === "primera_ciudad") ciudadComun = h; });
   while (!ciudadComun && juego.avanzarSinReloj({ hasta: juego.estado().pasos + 1, decide: primera }) !== "fin");
@@ -269,6 +288,7 @@ test("las ciudades de la humanidad común no terminan la partida (mapa real)", (
   assert.equal(r.motivo, "fecha");
   assert.equal(r.fundador, null);
   assert.ok(r.puntos[0] > 0 && r.puntos[1] > 0);
+  assert.equal(juego.estado().jugador.estado, "vivo");
   assert.ok(juego.acciones().length > 10, `solo ${juego.acciones().length} decisiones`);
 });
 
@@ -388,17 +408,20 @@ test("la dificultad aplica sus bonos visibles", () => {
   };
   const facil = chico({ dificultad: "facil" }).estado().bonos, dificil = chico({ dificultad: "dificil" }).estado().bonos;
   assert.deepEqual(chico().estado().bonos, { jugador: {}, rival: {}, texto: REGLAS.dificultades.normal.texto });
-  assert.deepEqual(facil.jugador, { saber: 1.15 });
-  assert.deepEqual(dificil.rival, { saber: 1.15, capacidad: 1.1 });
+  assert.deepEqual(facil.jugador, REGLAS.dificultades.facil.jugador);
+  assert.deepEqual(dificil.rival, REGLAS.dificultades.dificil.rival);
   assert.equal(dificil.texto, REGLAS.dificultades.dificil.texto);
-  // La tierra del rival alimenta más en Difícil: un efecto permanente, solo suyo
+  // La tierra del rival alimenta más en Difícil (y la tuya en Fácil): un efecto permanente, solo suyo
   const conDificultad = (dificultad, k) => chico({ dificultad }).efectos(k).filter(a => a.origen === "dificultad");
   assert.equal(conDificultad("dificil", 1).length, 1);
   assert.equal(conDificultad("dificil", 1)[0].hasta, Infinity);
   assert.deepEqual(conDificultad("dificil", 0), []);
   assert.deepEqual(conDificultad("normal", 1), []);
-  assert.ok(Math.abs(saberTras("facil", "jugador") / saberTras("normal", "jugador") - 1.15) < 1e-9);
-  assert.ok(saberTras("dificil", "rival") > 1.14 * saberTras("normal", "rival"));
+  assert.equal(conDificultad("facil", 0).length, 1);
+  assert.deepEqual(conDificultad("facil", 1), []);
+  // Más saber (y, con más tierra, algo más de gente que lo gana)
+  assert.ok(saberTras("facil", "jugador") > 0.99 * REGLAS.dificultades.facil.jugador.saber * saberTras("normal", "jugador"));
+  assert.ok(saberTras("dificil", "rival") > 0.99 * REGLAS.dificultades.dificil.rival.saber * saberTras("normal", "rival"));
   assert.throws(() => chico({ dificultad: "imposible" }), /dificultad/);
 });
 

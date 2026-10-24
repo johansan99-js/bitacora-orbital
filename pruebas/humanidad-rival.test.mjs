@@ -142,12 +142,12 @@ test("los bonos de cada dificultad tienen texto", () => {
     assert.equal(typeof d.jugador, "object", nivel);
     assert.equal(typeof d.rival, "object", nivel);
   }
-  assert.deepEqual(D.facil.jugador, { saber: 1.15 });
+  assert.deepEqual(D.facil.jugador, { saber: 1.3, capacidad: 1.3 });
   assert.deepEqual(D.facil.rival, {});
-  assert.equal(D.facil.texto, "Tu pueblo gana un 15 % más de saber.");
+  assert.equal(D.facil.texto, "Tu pueblo gana un 30 % más de saber y su tierra alimenta un 30 % más.");
   assert.deepEqual(D.dificil.jugador, {});
-  assert.deepEqual(D.dificil.rival, { saber: 1.15, capacidad: 1.1 });
-  assert.equal(D.dificil.texto, "Tu rival gana un 15 % más de saber y su tierra alimenta un 10 % más.");
+  assert.deepEqual(D.dificil.rival, { saber: 1.3, capacidad: 1.3 });
+  assert.equal(D.dificil.texto, "Tu rival gana un 30 % más de saber y su tierra alimenta un 30 % más.");
   // La IA nunca juega con menos reglas que tú: ningún bono suyo es menor que 1
   for (const d of Object.values(D)) for (const v of Object.values(d.rival)) assert.ok(v >= 1);
 });

@@ -456,9 +456,10 @@ test("el ánimo baja con el hambre, se recupera y divide al pueblo bajo 20", () 
   const animo = Animo.crear(REGLAS_HUMANIDAD.animo);
   assert.equal(animo.valor(), 60);
   const ctx = año => ctxDePrueba({ año, añosDe: s => s * 100 });
-  const gente = total => medidaFalsa({ total });
+  // El hambre mira la herencia (la gente de su linaje)
+  const gente = herencia => medidaFalsa({ herencia });
   assert.deepEqual(animo.revisar(gente(1000), ctx(-100000)), { dividido: false });
-  // Sube la gente: el máximo sube con ella. Una caída del 20 % desde ahí cuesta 10
+  // Sube la herencia: el máximo sube con ella. Una caída del 20 % desde ahí cuesta 10
   animo.revisar(gente(2000), ctx(-100000));
   animo.revisar(gente(1700), ctx(-100000));
   assert.equal(animo.valor(), 60);
@@ -499,16 +500,21 @@ test("el ánimo baja con el hambre, se recupera y divide al pueblo bajo 20", () 
   assert.deepEqual(animo.revisar(gente(600), ctx(60000)), { dividido: false });
   animo.cambiar(-100);
   assert.equal(animo.valor(), 0);
-  // La parte que se va al dividirse no cuenta como hambre
+  // La parte que se va al dividirse sigue en su linaje (la herencia no baja): no es hambre…
   const a3 = Animo.crear(REGLAS_HUMANIDAD.animo);
   a3.revisar(gente(1000), ctx(0));
   a3.cambiar(-41);
   assert.deepEqual(a3.revisar(gente(1000), ctx(0)), { dividido: true });
-  assert.deepEqual(a3.revisar(gente(700), ctx(0)), { dividido: false });
+  assert.deepEqual(a3.revisar(gente(1000), ctx(0)), { dividido: false });
   assert.equal(a3.valor(), 40);
-  // …pero una caída del 20 % desde lo que quedó, sí
-  a3.revisar(gente(560), ctx(0));
+  // …pero una caída del 20 % de la herencia, sí
+  a3.revisar(gente(800), ctx(0));
   assert.equal(a3.valor(), 30);
+  // Los suyos que se asimilan a la gente común no son hambre: baja su gente (total), no su herencia
+  const a4 = Animo.crear(REGLAS_HUMANIDAD.animo);
+  a4.revisar(medidaFalsa({ total: 300000, herencia: 300000 }), ctx(0));
+  a4.revisar(medidaFalsa({ total: 9000, herencia: 280000 }), ctx(0));
+  assert.equal(a4.valor(), 60);
   // Exactamente en 20 no se divide; sin gente no cuenta caídas
   const a2 = Animo.crear(REGLAS_HUMANIDAD);
   a2.cambiar(-40);

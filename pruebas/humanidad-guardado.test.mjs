@@ -17,7 +17,7 @@ const AL_INSTANTE = { ...REGLAS, encuentros: { ...REGLAS.encuentros, maxRival: 0
   reloj: { ...REGLAS.reloj, primeraDecisionSeg: 0, intervaloSeg: 1 } };
 const OPCIONES_TIRA = { presupuestoMs: Infinity, params: { ...SIN_AZAR, exploracion: 0.01 }, velocidades: [[-1e9, 100]],
   reglas: AL_INSTANTE, catalogos: { rutas: [], catastrofes: { opciones: CATASTROFES.opciones, lista: CATASTROFES.lista },
-    descubrimientos: { reglas: { ...DESCUBRIMIENTOS.reglas, escala: 2 }, nodos: DESCUBRIMIENTOS.nodos } } };
+    descubrimientos: { reglas: { ...DESCUBRIMIENTOS.reglas, escala: 2, exponente: 1 }, nodos: DESCUBRIMIENTOS.nodos } } };
 const chico = (extra = {}) => Juego.crear(tira(), historiaTira(), { semilla: 7, origen: 0, ...OPCIONES_TIRA, ...extra });
 const restaurarChico = (guardado, datos) => guardado.restaurar(datos, tira(), historiaTira(), OPCIONES_TIRA);
 // Un jugador que no siempre toma la primera opción: la última en las decisiones pares
@@ -180,10 +180,11 @@ test("la plataforma web carga sin navegador y da un almacén que no lanza", () =
   assert.doesNotThrow(() => Guardado.crear(Plataforma.almacen).hayPartida());
 });
 
-// La única partida del mapa real: origen 1 (con el bot de la primera opción, antes del ajuste de la Tarea 11, los orígenes 0 y 2
-// suelen extinguirse pronto; una extinción también termina la partida, pero así la partida es larga y el guardado, el más pesado)
+// La única partida del mapa real: origen 2 (Sudáfrica), el que antes del ajuste de la Tarea 11 se extinguía siempre; ahora llega
+// vivo al final. Desde el este de África (origen 1) hay unas 40 decisiones en vez de unas 20: el guardado sigue muy por debajo
+// de 20 KB (cada acción ocupa unos 60 bytes)
 test("restaurar y seguir con las mismas elecciones da la misma partida; una partida completa guardada pesa menos de 20 KB (mapa real)", () => {
-  const opciones = { semilla: 1, origen: 1, presupuestoMs: Infinity };
+  const opciones = { semilla: 1, origen: 2, presupuestoMs: Infinity };
   const original = Juego.crear(MUNDO, HISTORIA, opciones);
   original.avanzarSinReloj({ hasta: 300, decide: primera });
   const almacen = Almacen.memoria();
@@ -201,5 +202,6 @@ test("restaurar y seguir con las mismas elecciones da la misma partida; una part
   const bytes = Buffer.byteLength(texto, "utf8");
   console.log(`partida completa guardada: ${bytes} bytes, ${original.acciones().length} acciones, ${original.estado().pasos} pasos, ${original.resultado().motivo}`);
   assert.ok(original.acciones().length > 10, `solo ${original.acciones().length} decisiones`);
+  assert.equal(original.estado().jugador.estado, "vivo");
   assert.ok(bytes < 20 * 1024, `pesa ${bytes} bytes`);
 });

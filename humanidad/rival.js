@@ -17,9 +17,10 @@ const Rival = (() => {
     if (!pesos) throw new Error(`No hay ningún perfil de rival "${perfil}"`);
 
     // Cuánto ánimo costaría un costo de crisis. Solo `perder` toca el ánimo, y solo a través del hambre (animo.js): cada caída
-    // de `caidaHambre` de la gente cuesta `hambre`; se cuenta como si la gente estuviera en su último máximo (el caso más
-    // favorable, con menos caídas: la vista no trae ese máximo). Perderla toda cuenta como caer bajo cualquier mínimo. Con las
-    // opciones de hoy (perder 3 %) nunca llega a una caída, así que la regla del ánimo mínimo no salta; queda por si cambian
+    // de `caidaHambre` de la herencia cuesta `hambre`, y perder esa fracción de su gente baja la herencia como mucho en la misma
+    // fracción. Se cuenta esa fracción entera, desde el último máximo (la vista no trae ese máximo). Perderla toda cuenta como
+    // caer bajo cualquier mínimo. Con las opciones de hoy (perder 3 %) nunca llega a una caída, así que la regla del ánimo
+    // mínimo no salta; queda por si cambian
     function animoDe(costo) {
       if (!costo || !costo.perder) return 0;
       const resto = 1 - costo.perder, piso = 1 - A.caidaHambre;

@@ -10,7 +10,7 @@ const Medidas = (() => {
     const pb = motor.pueblos()[k];
     if (!pb) throw new Error(`La partida no tiene el pueblo ${k}`);
     const c = motor.celdas, { habitadas: hab, lat, poblacion: pob, innovaciones: innov, region, arcaicos: arc, especie, area, bioma: bio, costa } = c;
-    const tuyos = pb.tuyos, W = c.ancho, H = c.alto, N = W * H;
+    const tuyos = pb.tuyos, linaje = pb.linaje, W = c.ancho, H = c.alto, N = W * H;
     const establecida = motor.params().establecida;
     // 8 vecinas por celda, como en pueblo.js (la longitud da la vuelta; sin barreras: un estrecho también es frontera)
     const vecinas = new Int32Array(N * 8).fill(-1);
@@ -32,11 +32,14 @@ const Medidas = (() => {
 
     // Sus celdas en una Medida son aquellas donde es mayoría (más de la mitad de la gente), como "tus celdas" en Tu pueblo y
     // como las que reciben sus modificadores de capacidad en el motor. Las sumas de gente cuentan a todos los suyos.
+    // herencia: la gente que desciende de él, en personas equivalentes (como la herencia() del motor): no baja cuando los suyos
+    // se asimilan a otros grupos (el linaje sigue), solo cuando muere gente de su linaje. Es lo que mira el hambre del ánimo
     function medir() {
       const n = motor.nHabitadas();
-      let nM = 0, total = 0, enCosta = 0, frios = 0, agricolas = 0, densidadMax = 0, arcaicoVecino = null;
+      let nM = 0, total = 0, herencia = 0, enCosta = 0, frios = 0, agricolas = 0, densidadMax = 0, arcaicoVecino = null;
       for (let h = 0; h < n; h++) {
         const i = hab[h], p = pob[i], t = tuyos[i];
+        if (p > 0) herencia += linaje[i] * p;
         if (!(p > 0) || !(t > 0)) continue;
         total += t;
         if (costa[i]) enCosta += t;
@@ -55,7 +58,7 @@ const Medidas = (() => {
       }
       const celdas = mias.slice(0, nM);
       return {
-        total, nCeldas: nM, celdas,
+        total, herencia, nCeldas: nM, celdas,
         regiones: new Set(llegadas),
         costa: total > 0 ? enCosta / total : 0,
         fria: total > 0 ? frios / total : 0,

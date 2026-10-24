@@ -85,6 +85,8 @@ test("medir cuenta tus celdas, tu gente y sus fracciones como contándolas a man
   }
   const cerca = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
   assert.ok(cerca(m.total, total) && cerca(m.total, p0.total()), `total ${m.total} vs ${total}`);
+  // La herencia es la del motor (linaje × gente en todas las celdas), y no menos que los suyos
+  assert.ok(cerca(m.herencia, p0.herencia()) && m.herencia >= m.total * (1 - 1e-6), `herencia ${m.herencia} vs ${p0.herencia()}`);
   assert.deepEqual(Array.from(m.celdas).sort((a, b) => a - b), suyas.sort((a, b) => a - b));
   assert.equal(m.nCeldas, suyas.length);
   assert.ok(cerca(m.costa, costa / total) && m.costa > 0 && m.costa < 1, `costa ${m.costa}`);
