@@ -49,9 +49,12 @@ const Catastrofes = (() => {
     }
     // Los mods de cada opción y de cada refugio, traducidos una vez (el motor los compara por identidad)
     const modsOpcion = new Map(opciones.filter(o => o.efecto.mods).map(o => [o.id, EfectosRef.traducir(o.efecto.mods)]));
-    const modsRefugio = new Map(cats.map(({ c }) => [c.id, EfectosRef.traducir(c.refugio
-      ? { rumbo: { lat: c.refugio.lat, lon: c.refugio.lon, peso: R.refugio.peso }, migracion: R.refugio.migracion }
-      : { migracion: R.refugio.migracion })]));
+    const modsRefugio = new Map(cats.map(({ c }) => {
+      const f = c.refugio, mods = { migracion: R.refugio.migracion };
+      if (f && f.ecuador) mods.ecuador = R.refugio.ecuador;
+      else if (f) mods.rumbo = { lat: f.lat, lon: f.lon, peso: R.refugio.peso };
+      return [c.id, EfectosRef.traducir(mods)];
+    }));
 
     // --- Estado ---
     // activas: los avisos sin resolver, en orden; avisadas: las fechadas que ya avisaron (avisan una sola vez)
@@ -151,7 +154,7 @@ const Catastrofes = (() => {
         const c = cx.c;
         if (activas.some(x => x.c === c)) continue;
         let toca = false;
-        if (c.tipo === "fechada") toca = !avisadas.has(c.id) && ctx.año >= c.fecha - c.ventana - ctx.añosDe(R.avisoSeg);
+        if (c.tipo === "fechada") toca = !avisadas.has(c.id) && ctx.año >= c.fecha - c.ventana - ctx.añosDe(R.avisoSeg) && ctx.año <= c.fecha + c.ventana;
         else if (dt > 0 && ctx.año >= (c.desde ?? -Infinity) && ctx.año <= (c.hasta ?? Infinity) && !(c.soloSeco && motor.climaActual().humedoSahara))
           toca = rng() < 1 - Math.exp(-c.tasa * dt);
         if (!toca) continue;
@@ -162,19 +165,16 @@ const Catastrofes = (() => {
       return { avisos, golpes };
     }
 
-    // El pueblo k se prepara para la crisis con esa decisión. estado.saber: [s0, s1], el saber del juego de cada pueblo (solo
-    // hace falta para «Almacenar comida»). Las consecuencias (saber negativo, perder, ánimo) las aplica Juego
-    function elegir(decisionId, opcionId, k, estado = null) {
+    // El pueblo k se prepara para la crisis con esa decisión. Las consecuencias las aplica Juego: { tipo: "saber", fraccion } le
+    // resta esa fracción de su saber del juego; perder y ánimo, como en las demás decisiones
+    function elegir(decisionId, opcionId, k) {
       const x = activas.find(a => a.decisiones[k] && a.decisiones[k].id === decisionId && !a.preparado[k]);
       if (!x) throw new Error(`No hay ninguna decisión de crisis abierta con el id "${decisionId}" para el pueblo ${k}`);
       const o = opciones.find(p => p.id === opcionId);
       if (!o) throw new Error(`La decisión "${decisionId}" no tiene la opción "${opcionId}"`);
       const e = o.efecto, año = anterior;   // el de la última revisión: Juego no deja pasar el tiempo con una decisión abierta
       const consecuencias = [];
-      if (e.saber) {
-        if (!estado || !Number.isFinite(estado.saber?.[k])) throw new Error("Almacenar comida necesita estado.saber");
-        consecuencias.push({ tipo: "saber", pueblo: k, valor: -e.saber * estado.saber[k] });
-      }
+      if (e.saber) consecuencias.push({ tipo: "saber", pueblo: k, fraccion: e.saber });
       if (e.perder) consecuencias.push({ tipo: "perder", pueblo: k, valor: e.perder });
       if (e.animo) consecuencias.push({ tipo: "animo", pueblo: k, valor: e.animo });
       if (e.rumbo) efectos[k].agregar({ mods: modsRefugio.get(x.c.id), hasta: año + x.c.duracion, origen: `crisis:${o.id}` });

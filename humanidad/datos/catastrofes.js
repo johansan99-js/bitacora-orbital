@@ -6,7 +6,9 @@
 // zonas: dónde golpea y qué fracción de la gente; una celda cuenta solo en la primera zona que la incluye. Una zona es { cajas }
 //   ([latMin, latMax, lonMin, lonMax]), { puente } (las cajas de ese puente de la historia) o { region: "mas_gente" } (la región con
 //   más gente de los dos pueblos guiados al momento del aviso; su nombre reemplaza {region} en `nombre`).
-// refugio: hacia dónde lleva la opción «Buscar refugio» (null: solo se mueve más, sin rumbo); duracion: años que dura ese rumbo.
+// refugio: hacia dónde lleva la opción «Buscar refugio»: un punto { lat, lon } (las regionales), { ecuador: true } (las del frío
+//   en todo el mundo: cada pueblo hacia el ecuador de su hemisferio, como «Huir al sur» de Tu pueblo) o null (solo se mueve más,
+//   sin rumbo); duracion: años que dura ese rumbo.
 // momento: la escena ilustrada que Juego abre si ocurre. Fracciones, tasas y probabilidades son valores del juego (Tarea 11).
 const CATASTROFES = (() => {
   const hace = n => 2026 - n;
@@ -36,7 +38,7 @@ const CATASTROFES = (() => {
 
       { id: "maximo_glacial", nombre: "El máximo glacial", tipo: "fechada", fecha: -24000, ventana: 2000, probabilidad: 0.95,
         zonas: [{ cajas: [[40, 90, -180, 180], [-90, -40, -180, 180]], fraccion: 0.25 }],
-        refugio: { lat: 37, lon: 15, nombre: "las costas del Mediterráneo" }, duracion: 5000, momento: "glacial",
+        refugio: { ecuador: true, nombre: "tierras más cerca del ecuador" }, duracion: 5000, momento: "glacial",
         texto: "El frío aprieta: los hielos crecen y las tierras lejos del ecuador se vuelven más duras.",
         real: { texto: "Entre hace unos 26.500 y 19.000 años, casi todos los grandes mantos de hielo estuvieron en su mayor tamaño. El mar estaba mucho más bajo que hoy.",
                 fecha: [hace(26500), hace(19000)], fuente: "Clark et al. (2009), Science 325" },
@@ -44,7 +46,7 @@ const CATASTROFES = (() => {
 
       { id: "dryas_reciente", nombre: "El Dryas Reciente", tipo: "fechada", fecha: -10874, ventana: 300, probabilidad: 0.85,
         zonas: [{ cajas: [[30, 90, -180, 180]], fraccion: 0.20 }],
-        refugio: { lat: 15, lon: 30, nombre: "las tierras cálidas del sur" }, duracion: 2000,
+        refugio: { ecuador: true, nombre: "tierras más cerca del ecuador" }, duracion: 2000,
         texto: "Después de siglos de calor, el clima del norte se enfría de golpe. Los inviernos largos podrían volver.",
         real: { texto: "Hace unos 12.900 años el hemisferio norte volvió a enfriarse de forma brusca, y el frío duró hasta hace unos 11.700 años. Los hielos de Groenlandia permiten contar esos años casi uno por uno.",
                 fecha: [hace(12900), hace(11700)], fuente: "Rasmussen et al. (2006), Journal of Geophysical Research 111" },

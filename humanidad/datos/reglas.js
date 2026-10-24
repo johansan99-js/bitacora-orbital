@@ -18,7 +18,8 @@ const REGLAS_HUMANIDAD = {
   // Catástrofes: el aviso sale `avisoSeg` de reloj antes de su ventana; golpean más al pueblo grande y al disperso (disperso del
   // todo con `celdasDispersas` celdas o más); si la amenaza no ocurre, los avisados ganan `animoPaso`; un pueblo vivo que perdió
   // menos de `superada` de su gente suma una crisis superada. «Buscar refugio» lleva su rumbo con ese `peso` y multiplica su
-  // migración por `migracion` (como una ruta)
-  catastrofes: { avisoSeg: 25, celdasDispersas: 60, animoPaso: 5, superada: 0.5, refugio: { peso: 6, migracion: 2 } }
+  // migración por `migracion` (como una ruta); hacia el ecuador (frío global), las vecinas más cerca del ecuador pesan `ecuador` veces
+  // más (como «Huir al sur» de Tu pueblo)
+  catastrofes: { avisoSeg: 25, celdasDispersas: 60, animoPaso: 5, superada: 0.5, refugio: { peso: 6, migracion: 2, ecuador: 4 } }
 };
 if (typeof module !== "undefined") module.exports = REGLAS_HUMANIDAD;

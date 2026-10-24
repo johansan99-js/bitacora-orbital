@@ -1,7 +1,8 @@
 // «Humanidad»: catástrofes con aviso, probabilidad visible y preparación.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { require, dosPueblos, efectosDe, medidaFalsa, ctxDePrueba } from "./humanidad-ayuda.mjs";
+import { require, dosPueblos, efectosDe, medidaFalsa, ctxDePrueba, historiaDePrueba, mundoDePrueba, SIN_AZAR } from "./humanidad-ayuda.mjs";
+const Motor = require("../poblacion/motor.js");
 import { huella } from "./ayuda.mjs";
 const Azar = require("../humanidad/azar.js");
 const HISTORIA = require("../poblacion/datos.js");
@@ -54,9 +55,12 @@ test("el catálogo es válido", () => {
       assert.ok(z.fraccion > 0 && z.fraccion < 1, `${c.id}: fracción`);
       if (z.puente) assert.ok(puentes.has(z.puente), `${c.id}: puente ${z.puente}`);
     }
-    if (c.refugio) assert.ok(Math.abs(c.refugio.lat) <= 90 && Math.abs(c.refugio.lon) <= 180 && c.refugio.nombre, `${c.id}: refugio`);
+    if (c.refugio) assert.ok(c.refugio.nombre && (c.refugio.ecuador === true || (Math.abs(c.refugio.lat) <= 90 && Math.abs(c.refugio.lon) <= 180)), `${c.id}: refugio`);
     for (const t of [c.nombre, c.texto, c.real.texto, c.porque]) assert.doesNotMatch(t, GORE, c.id);
   }
+  // El frío global lleva hacia el ecuador; las regionales, a un punto
+  for (const id of ["maximo_glacial", "dryas_reciente"]) assert.equal(porId(id).refugio.ecuador, true, id);
+  for (const id of ["toba", "inundacion_sunda", "inundacion_doggerland", "sequia_sahara"]) assert.ok(Number.isFinite(porId(id).refugio.lat), id);
   // Las del momento ilustrado
   assert.equal(porId("toba").momento, "toba");
   assert.equal(porId("maximo_glacial").momento, "glacial");
@@ -151,12 +155,12 @@ test("prepararse reduce la pérdida", () => {
     assert.match(d.id, /^crisis-0-\d+$/);
     assert.deepEqual(d.opciones.map(o => o.id), ["almacenar", "migrar", "ritos", "costa"]);
     assert.equal(d.probabilidad, 1);
-    elegido = cat.elegir(d.id, "almacenar", 0, { saber: [200, 50] });
+    elegido = cat.elegir(d.id, "almacenar", 0);
   });
   assert.ok(Math.abs(con.perdidas[0] - sin.perdidas[0] / 2) < 1e-12, `${con.perdidas[0]} vs ${sin.perdidas[0]}`);
   assert.equal(con.perdidas[1], sin.perdidas[1], "el otro pueblo no cambia");
   // Almacenar cuesta el 15 % del saber
-  assert.deepEqual(elegido.consecuencias, [{ tipo: "saber", pueblo: 0, valor: -30 }]);
+  assert.deepEqual(elegido.consecuencias, [{ tipo: "saber", pueblo: 0, fraccion: 0.15 }]);
   assert.ok(elegido.comparacion.real.fuente && elegido.comparacion.tu.texto);
 });
 
@@ -261,4 +265,37 @@ test("el azar de las catástrofes no toca el del motor", () => {
   assert.ok(avisos > 0, "hubo avisos");
   assert.equal(golpes, 0);
   assert.equal(huella(a.motor), huella(b.motor));
+});
+
+test("una fechada no avisa después de su ventana", () => {
+  const toba = porId("toba");
+  const { cat } = partida(soloCon({ ...toba, probabilidad: 1 }));
+  const { avisos, golpes } = recorrer(cat, toba.fecha + toba.ventana + 1, toba.fecha + toba.ventana + 20000, 100);
+  assert.equal(avisos.length, 0);
+  assert.equal(golpes.length, 0);
+});
+
+test("buscar refugio del frío lleva hacia el ecuador", () => {
+  // Estepa entre las latitudes 50 y 22: los dos pueblos empiezan en las latitudes medias del norte
+  const historia = historiaDePrueba({ origenes: [{ nombre: "A", lat: 44, lon: -4, personas: 3000 }, { nombre: "B", lat: 44, lon: 6, personas: 3000 }] });
+  const filas = Array.from({ length: 15 }, () => "44444444");
+  const glacial = soloCon({ ...porId("maximo_glacial"), probabilidad: 1e-9, fecha: -15000, ventana: 0.5 });
+  function latMedia(conRefugio) {
+    const motor = Motor.crear(mundoDePrueba(filas, { latNorte: 50, lonOeste: -7 }), historia,
+      { semilla: 3, params: SIN_AZAR, pueblos: [{ origen: 0 }, { origen: 1 }] });
+    const efectos = [efectosDe(motor, 0), efectosDe(motor, 1)];
+    const cat = Catastrofes.crear(glacial, { motor, historia, efectos, rng: Azar.crear(1) });
+    const { avisos: [a] } = cat.revisar(ctxDePrueba({ año: -17500 }), medidasIguales());
+    assert.equal(a.afecta[0], true);
+    const migrar = a.decisiones[0].opciones.find(o => o.id === "migrar");
+    assert.match(migrar.detalle, /ecuador/);
+    if (conRefugio) cat.elegir(a.decisiones[0].id, "migrar", 0);
+    motor.avanzar(3000);
+    const tu = motor.pueblos()[0].tuyos, lat = motor.celdas.lat;
+    let s = 0, t = 0;
+    for (let i = 0; i < tu.length; i++) if (tu[i] > 0) { s += tu[i] * lat[i]; t += tu[i]; }
+    return s / t;
+  }
+  const sin = latMedia(false), con = latMedia(true);
+  assert.ok(con < sin - 0.5, `con refugio ${con.toFixed(2)}°, sin ${sin.toFixed(2)}°`);
 });
