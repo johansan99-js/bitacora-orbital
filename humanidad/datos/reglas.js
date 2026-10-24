@@ -43,6 +43,20 @@ const REGLAS_HUMANIDAD = {
   // del mayor puntaje; `margen` = cuánto más que tú (en fracción de tus puntos) puede sacar la IA para que sea derrota ajustada
   puntos: { descubrimiento: 10, maravilla: 30, region: 15, poblacion: 20, crisis: 10, adelanto: 5, ciudad: 25, empate: 0.01, margen: 0.25 },
 
+  // El reloj de la partida (juego.js). velocidades: años por segundo de reloj a ×1, por tramos [desde el año, años/s], como
+  // historia.velocidades pero propia de la demo; ctx.añosDe(seg) usa esta tabla (a ×1). Entre dos decisiones de un pueblo que no
+  // son crisis pasan al menos `intervaloSeg` de reloj, y la primera no llega antes de `primeraDecisionSeg`. Sin ciudad, la
+  // partida termina en el año `fin` (3000 a. C.)
+  reloj: {
+    velocidades: [[-298000, 400], [-200000, 300], [-100000, 150], [-40000, 80], [-12000, 40], [-10000, 15]],
+    primeraDecisionSeg: 12, intervaloSeg: 15, fin: -3000
+  },
+
+  // Qué decisión va primero cuando un pueblo tiene varias en el mismo paso (las crisis no esperan el intervalo; de las demás
+  // sale una sola por paso: la primera de esta lista que haya). Hasta la primera oferta de descubrir de cada pueblo, esa va antes
+  // que rutas y encuentros: la partida empieza por el fuego
+  prioridad: ["crisis", "encuentro", "ruta", "descubrir"],
+
   // Bonos de cada dificultad, visibles en pantalla (`texto`). saber: multiplica el saber del juego que gana ese pueblo;
   // capacidad: Juego la pone como `capacidad: [{ donde: {}, valor }]` permanente en los efectos del rival. En Fácil el bono es
   // para el jugador: la IA nunca juega con menos reglas que tú

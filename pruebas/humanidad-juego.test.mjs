@@ -1,0 +1,447 @@
+// «Humanidad»: el juego entero (reloj, cola de decisiones, IA rival, extinciones y final). El mapa real solo en dos pruebas (la
+// primera decisión y una partida completa); las demás, en la tira de prueba con catálogos chicos.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { require, SIN_AZAR, tira, historiaTira } from "./humanidad-ayuda.mjs";
+import { huella } from "./ayuda.mjs";
+const Juego = require("../humanidad/juego.js");
+const Azar = require("../humanidad/azar.js");
+const REGLAS = require("../humanidad/datos/reglas.js");
+const DESCUBRIMIENTOS = require("../humanidad/datos/descubrimientos.js");
+const CATASTROFES = require("../humanidad/datos/catastrofes.js");
+const MUNDO = require("../poblacion/mundo.js"), HISTORIA = require("../poblacion/datos.js");
+
+// --- Catálogos y reglas de prueba ---
+const nodo = (id, costo, extra = {}) => ({ id, nombre: id, requiere: [], costo, etiquetas: [], texto: `${id}.`, efecto: {},
+  real: { texto: "Real.", fecha: null, fuente: "Prueba" }, porque: "Porque.", ...extra });
+const arbolDe = (nodos, escala = DESCUBRIMIENTOS.reglas.escala) => ({ reglas: { ...DESCUBRIMIENTOS.reglas, escala }, nodos });
+const catastrofesDe = (...lista) => ({ opciones: CATASTROFES.opciones, lista });
+const SIN_CATASTROFES = catastrofesDe();
+// Las reglas de la demo con otro reloj (y lo que se pase); sin encuentros con el rival salvo que se pidan
+const reglasCon = ({ reloj = {}, ...resto } = {}) => ({ ...REGLAS, encuentros: { ...REGLAS.encuentros, maxRival: 0 }, ...resto,
+  reloj: { ...REGLAS.reloj, ...reloj } });
+const AL_INSTANTE = reglasCon({ reloj: { primeraDecisionSeg: 0, intervaloSeg: 1 } });
+// Una sequía fechada que avisa en el primer paso de la tira (−19.990) y cae en todo el mapa
+const sequia = { id: "prueba", nombre: "Una sequía", tipo: "fechada", fecha: -19000, ventana: 100, probabilidad: 1,
+  zonas: [{ cajas: [[-90, 90, -180, 180]], fraccion: 0.2 }], refugio: null, duracion: 1000, momento: "sequia",
+  texto: "Llega una sequía.", real: { texto: "Real.", fecha: null, fuente: "Prueba" }, porque: "Porque." };
+
+// Un juego en la tira (tres orígenes; un paso de 10 años = 0,1 s de reloj)
+function chico({ catalogos = {}, ...opciones } = {}) {
+  return Juego.crear(tira(), opciones.historia ?? historiaTira(), { semilla: 7, origen: 0, presupuestoMs: Infinity,
+    params: { ...SIN_AZAR, exploracion: 0.01 }, velocidades: [[-1e9, 100]], reglas: AL_INSTANTE,
+    catalogos: { rutas: [], catastrofes: SIN_CATASTROFES, ...catalogos }, ...opciones });
+}
+const primera = d => d.opciones[0].id;
+const eventosDe = juego => { const lista = []; juego.alEvento(e => lista.push(e)); return lista; };
+
+// --- Ritmo (mapa real) ---
+
+test("la primera decisión es de descubrir, ofrece el fuego y llega entre 10 y 60 s de reloj", () => {
+  const juego = Juego.crear(MUNDO, HISTORIA, { semilla: 1, origen: 1, presupuestoMs: Infinity });
+  let seg = 0;
+  while (!juego.decisionPendiente() && seg < 120) { juego.paso(0.1); seg += 0.1; }
+  const d = juego.decisionPendiente();
+  assert.ok(d, "no hubo decisión en dos minutos");
+  assert.equal(d.tipo, "descubrir");
+  assert.ok(d.opciones.some(o => o.id === "fuego"));
+  assert.ok(seg >= 10 && seg <= 60, `llegó a los ${seg.toFixed(1)} s`);
+  assert.equal(juego.reproduciendo(), false);
+});
+
+// --- Pausa, elegir y la cola ---
+
+test("una decisión pausa; elegir no reanuda; setReproduciendo(true) sí", () => {
+  const juego = chico({ catalogos: { descubrimientos: DESCUBRIMIENTOS } });
+  const eventos = eventosDe(juego);
+  juego.paso(1);
+  const d = juego.decisionPendiente();
+  assert.equal(d.tipo, "descubrir");
+  assert.equal(juego.reproduciendo(), false);
+  assert.deepEqual(eventos.filter(e => e.tipo === "decision").map(e => e.decision.id), [d.id]);
+  const año = juego.motor().año();
+  assert.equal(juego.paso(1), 0);
+  assert.equal(juego.motor().año(), año);
+  assert.equal(juego.setReproduciendo(true), false, "con una decisión abierta el reloj no arranca");
+  assert.deepEqual(juego.elegir(d.id, "fuego"), { comparacion: null });
+  assert.equal(juego.decisionPendiente(), null);
+  assert.equal(juego.reproduciendo(), false);
+  assert.equal(juego.estado().jugador.investigando.id, "fuego");
+  assert.deepEqual(juego.acciones(), [{ paso: juego.estado().pasos, decision: d.id, opcion: "fuego" }]);
+  assert.equal(juego.setReproduciendo(true), true);
+  assert.ok(juego.paso(0.5) > 0);
+  assert.ok(juego.motor().año() > año);
+});
+
+test("elegir con un id viejo lanza", () => {
+  const juego = chico({ catalogos: { descubrimientos: DESCUBRIMIENTOS } });
+  juego.paso(1);
+  const d = juego.decisionPendiente();
+  assert.throws(() => juego.elegir("descubrir-0-99", "fuego"), /no es la pendiente/);
+  assert.throws(() => juego.elegir(d.id, "magia"), /no tiene la opción/);
+  juego.elegir(d.id, "fuego");
+  assert.throws(() => juego.elegir(d.id, "hachas"), /no es la pendiente/);
+  assert.equal(juego.acciones().length, 1);
+});
+
+test("la IA decide sola y su aviso no pausa", () => {
+  // «caro» no se completa nunca y nadie lo elige por gusto (sin etiquetas): el rival hace a y b, y tú esperas
+  const todas = ["migrar", "crecer", "saber", "animo", "mar", "frio", "ciudad"];
+  const arbol = arbolDe([nodo("a", 1, { etiquetas: todas }), nodo("b", 2, { etiquetas: todas }), nodo("caro", 1e12)], 1e4);
+  const juego = chico({ catalogos: { descubrimientos: arbol } });
+  const eventos = eventosDe(juego);
+  juego.paso(1);
+  const d = juego.decisionPendiente();
+  assert.equal(d.pueblo, 0);
+  assert.equal(juego.estado().rival.investigando !== null, true, "el rival ya eligió");
+  assert.ok(eventos.some(e => e.tipo === "rival" && /Tu rival descubrió/.test(e.texto)));
+  juego.elegir(d.id, "caro");
+  juego.setReproduciendo(true);
+  const antes = eventos.length;
+  for (let k = 0; k < 100; k++) juego.paso(0.1);
+  const despues = eventos.slice(antes);
+  assert.ok(despues.some(e => e.tipo === "rival"), "el rival siguió decidiendo");
+  assert.ok(!despues.some(e => e.tipo === "decision"));
+  assert.equal(juego.reproduciendo(), true);
+  assert.deepEqual(juego.estado().rival.descubiertos.map(h => h.id).sort(), ["a", "b"]);
+  assert.equal(juego.estado().rival.investigando.id, "caro");
+  assert.equal(juego.acciones().length, 1, "las decisiones del rival no son acciones del jugador");
+  assert.ok(juego.registro().some(r => r.tipo === "eleccion" && r.pueblo === 1));
+});
+
+test("una sola opción de descubrir empieza sola, con un aviso y sin pausa", () => {
+  const juego = chico({ catalogos: { descubrimientos: arbolDe([nodo("solo", 1e12)]) } });
+  const eventos = eventosDe(juego);
+  juego.paso(0.5);
+  assert.equal(juego.decisionPendiente(), null);
+  assert.equal(juego.reproduciendo(), true);
+  assert.equal(juego.estado().jugador.investigando.id, "solo");
+  assert.ok(eventos.some(e => e.tipo === "aviso" && /solo/.test(e.texto)));
+  assert.deepEqual(juego.acciones(), []);
+});
+
+test("una crisis y otra decisión en el mismo paso: primero la crisis", () => {
+  const juego = chico({ catalogos: { descubrimientos: DESCUBRIMIENTOS, catastrofes: catastrofesDe(sequia) } });
+  const eventos = eventosDe(juego);
+  juego.paso(0.1);
+  const c = juego.decisionPendiente();
+  assert.equal(c.tipo, "crisis");
+  assert.ok(eventos.some(e => e.tipo === "aviso" && e.aviso && e.aviso.catastrofe === "prueba"));
+  const r = juego.elegir(c.id, "ritos");
+  assert.ok(r.comparacion && r.comparacion.tu.texto.includes("Unirse en ritos"));
+  assert.equal(juego.reproduciendo(), false);
+  const d = juego.decisionPendiente();
+  assert.equal(d.tipo, "descubrir");
+  assert.equal(eventos.filter(e => e.tipo === "decision").at(-1).decision.id, d.id, "la siguiente se emite al quedar adelante");
+  assert.ok(eventos.some(e => e.tipo === "comparacion"));
+});
+
+test("con una decisión abierta no pasa el tiempo ni golpea nada", () => {
+  const juego = chico({ catalogos: { descubrimientos: DESCUBRIMIENTOS, catastrofes: catastrofesDe(sequia) } });
+  const eventos = eventosDe(juego);
+  juego.paso(0.1);
+  assert.equal(juego.decisionPendiente().tipo, "crisis");
+  const año = juego.motor().año(), h = huella(juego.motor()), gente = juego.estado().jugador.gente;
+  for (let k = 0; k < 20; k++) juego.paso(5);
+  juego.aplazar(5);
+  assert.equal(juego.motor().año(), año);
+  assert.equal(huella(juego.motor()), h);
+  assert.equal(juego.estado().jugador.gente, gente);
+  assert.ok(!eventos.some(e => e.tipo === "catastrofe"));
+  // Respondidas las dos, el tiempo sigue y la sequía golpea
+  juego.elegir(juego.decisionPendiente().id, "ritos");
+  juego.elegir(juego.decisionPendiente().id, "fuego");
+  juego.setReproduciendo(true);
+  for (let k = 0; k < 200 && !eventos.some(e => e.tipo === "catastrofe"); k++) { juego.paso(0.5); juego.setReproduciendo(true); }
+  const golpe = eventos.find(e => e.tipo === "catastrofe");
+  assert.ok(golpe && golpe.golpe.ocurrio);
+  assert.ok(eventos.some(e => e.tipo === "momento" && e.id === "sequia"));
+});
+
+test("los eventos llegan después del paso", () => {
+  const juego = chico({ catalogos: { descubrimientos: DESCUBRIMIENTOS, catastrofes: catastrofesDe(sequia) } });
+  const vistos = [];
+  juego.alEvento(e => vistos.push({ tipo: e.tipo, año: juego.motor().año(), pasos: juego.estado().pasos, jugando: juego.reproduciendo(),
+    pendiente: juego.decisionPendiente() && juego.decisionPendiente().id }));
+  juego.paso(0.1);
+  assert.ok(vistos.length >= 3);
+  assert.ok(vistos.some(v => v.tipo === "aviso") && vistos.some(v => v.tipo === "rival") && vistos.some(v => v.tipo === "decision"));
+  for (const v of vistos) {
+    assert.equal(v.año, juego.motor().año());
+    assert.equal(v.pasos, 1);
+    assert.equal(v.jugando, false);
+    assert.equal(v.pendiente, juego.decisionPendiente().id);
+  }
+});
+
+test("un oyente que lanza no cambia la partida", t => {
+  t.mock.method(console, "error", () => {});
+  const jugar = roto => {
+    const juego = chico({ catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos, 2) } });
+    if (roto) juego.alEvento(() => { throw new Error("la interfaz falló"); });
+    const tipos = [];
+    juego.alEvento(e => tipos.push(e.tipo));
+    for (let k = 0; k < 300; k++) {
+      const d = juego.decisionPendiente();
+      if (d) juego.elegir(d.id, primera(d));
+      juego.setReproduciendo(true);
+      juego.paso(0.5);
+    }
+    return { juego, tipos };
+  };
+  const sano = jugar(false), roto = jugar(true);
+  assert.ok(sano.tipos.includes("decision"));
+  assert.equal(huella(roto.juego.motor()), huella(sano.juego.motor()));
+  assert.deepEqual(roto.juego.registro(), sano.juego.registro());
+  assert.deepEqual(roto.tipos, sano.tipos);
+});
+
+// --- Final ---
+
+test("los dos fundan la ciudad en el mismo paso", () => {
+  const ciudad = nodo("ciudad", 1, { efecto: { fin: true }, momento: "ciudad" });
+  const juego = chico({ catalogos: { descubrimientos: arbolDe([ciudad], 1e4) } });
+  const eventos = eventosDe(juego);
+  for (let k = 0; k < 20 && !juego.terminado(); k++) juego.paso(0.1);
+  assert.equal(juego.terminado(), true);
+  assert.equal(juego.estado().pasos, 2, "empieza sola en el primer paso y se completa en el segundo");
+  const r = juego.resultado();
+  assert.equal(r.motivo, "ciudad");
+  assert.equal(r.fundador, "ambos");
+  assert.equal(r.desglose[0].ciudad, REGLAS.puntos.ciudad);
+  assert.equal(r.desglose[1].ciudad, REGLAS.puntos.ciudad);
+  assert.equal(eventos.filter(e => e.tipo === "fin").length, 1);
+  assert.ok(eventos.some(e => e.tipo === "momento" && e.id === "ciudad"));
+  assert.ok(["victoria", "victoria_compartida", "derrota_ajustada", "derrota"].includes(r.tipo));
+  assert.equal(r.puntos.length, 2);
+  assert.ok(r.linea.length > 0 && r.linea.every(x => typeof x.texto === "string" && Number.isFinite(x.año)));
+  // Terminada, no se reanuda ni avanza
+  assert.equal(juego.setReproduciendo(true), false);
+  assert.equal(juego.paso(1), 0);
+  assert.equal(juego.decisionPendiente(), null);
+  assert.equal(eventos.filter(e => e.tipo === "fin").length, 1);
+});
+
+test("un descubrimiento completado pausa con su comparación y su momento", () => {
+  const fuego = nodo("fuego", 1, { momento: "fuego" });
+  const juego = chico({ catalogos: { descubrimientos: arbolDe([fuego, nodo("caro", 1e12)], 1e4) } });
+  const eventos = eventosDe(juego);
+  juego.paso(0.1);
+  juego.elegir(juego.decisionPendiente().id, "fuego");
+  juego.setReproduciendo(true);
+  juego.paso(0.1);
+  const e = eventos.find(x => x.tipo === "descubrimiento");
+  assert.ok(e && e.id === "fuego" && e.comparacion.tu.texto.includes("fuego"));
+  assert.ok(eventos.some(x => x.tipo === "momento" && x.id === "fuego"));
+  assert.equal(juego.reproduciendo(), false);
+  assert.deepEqual(juego.estado().jugador.descubiertos.map(h => h.id), ["fuego"]);
+});
+
+test("sin ciudad, la partida termina en el 3000 a. C.", () => {
+  const juego = chico({ catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos, 1) } });
+  const eventos = eventosDe(juego);
+  assert.equal(juego.avanzarSinReloj({ decide: primera }), "fin");
+  assert.equal(juego.terminado(), true);
+  assert.ok(juego.motor().año() >= -3000);
+  assert.equal(juego.motor().año(), -3000);
+  const r = juego.resultado();
+  assert.equal(r.motivo, "fecha");
+  assert.equal(r.fundador, null);
+  assert.equal(eventos.filter(e => e.tipo === "fin").length, 1);
+  assert.equal(juego.avanzarSinReloj({ decide: primera }), "fin");
+});
+
+test("las ciudades de la humanidad común no terminan la partida (mapa real)", () => {
+  // Sin el descubrimiento de la ciudad nadie la funda: la partida llega a la fecha aunque el motor dé su primera ciudad antes
+  const arbol = arbolDe(DESCUBRIMIENTOS.nodos.filter(n => n.id !== "ciudad"));
+  // (Con los valores de hoy, antes del ajuste de la Tarea 11, tu pueblo llega vivo al final desde el este de África)
+  const juego = Juego.crear(MUNDO, HISTORIA, { semilla: 1, origen: 1, presupuestoMs: Infinity, catalogos: { descubrimientos: arbol } });
+  let ciudadComun = null;
+  juego.motor().alHito(h => { if (h.id === "primera_ciudad") ciudadComun = h; });
+  while (!ciudadComun && juego.avanzarSinReloj({ hasta: juego.estado().pasos + 1, decide: primera }) !== "fin");
+  assert.ok(ciudadComun, "el motor no dio su primera ciudad");
+  assert.equal(juego.terminado(), false);
+  assert.ok(juego.motor().año() < -3000);
+  assert.equal(juego.avanzarSinReloj({ decide: primera }), "fin");
+  const r = juego.resultado();
+  assert.equal(r.motivo, "fecha");
+  assert.equal(r.fundador, null);
+  assert.ok(r.puntos[0] > 0 && r.puntos[1] > 0);
+  assert.ok(juego.acciones().length > 10, `solo ${juego.acciones().length} decisiones`);
+});
+
+test("tu pueblo se extingue: derrota inmediata", () => {
+  const juego = chico({ catalogos: { descubrimientos: DESCUBRIMIENTOS } });
+  const eventos = eventosDe(juego);
+  juego.paso(0.1);
+  juego.elegir(juego.decisionPendiente().id, "fuego");
+  juego.motor().perderPueblo(1, 0);
+  juego.setReproduciendo(true);
+  juego.paso(0.1);
+  assert.equal(juego.terminado(), true);
+  assert.equal(juego.estado().pasos, 2);
+  const r = juego.resultado();
+  assert.deepEqual([r.tipo, r.motivo, r.fundador], ["derrota", "extincion", null]);
+  assert.equal(juego.estado().jugador.estado, "extinto");
+  assert.equal(juego.decisionPendiente(), null);
+  assert.equal(eventos.filter(e => e.tipo === "fin").length, 1);
+});
+
+test("el rival se extingue: sus puntos quedan fijos y la partida sigue", () => {
+  const juego = chico({ catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos, 2) } });
+  const eventos = eventosDe(juego);
+  const jugar = n => {
+    for (let k = 0; k < n && !juego.terminado(); k++) {
+      const d = juego.decisionPendiente();
+      if (d) juego.elegir(d.id, primera(d));
+      juego.setReproduciendo(true);
+      juego.paso(0.5);
+    }
+  };
+  jugar(40);
+  const antes = juego.estado().rival.puntos;
+  assert.ok(antes > 0);
+  juego.motor().perderPueblo(1, 1);
+  jugar(1);
+  const rival = juego.estado().rival;
+  assert.equal(rival.estado, "extinto");
+  assert.equal(rival.puntos, antes, "sus puntos son los de antes de extinguirse");
+  assert.ok(eventos.some(e => e.tipo === "aviso" && e.texto === "Tu rival se extinguió."));
+  jugar(100);
+  assert.equal(juego.terminado(), false);
+  assert.equal(juego.estado().rival.puntos, antes);
+  assert.equal(juego.estado().jugador.estado, "vivo");
+  assert.ok(!eventos.slice(-50).some(e => e.tipo === "rival"));
+});
+
+// --- Reloj ---
+
+test("pestaña oculta: paso(3600) da como mucho 10 pasos del motor", () => {
+  const juego = chico({ catalogos: { descubrimientos: arbolDe([]) }, reloj: () => 0, presupuestoMs: 3 });
+  juego.paso(3600);
+  assert.equal(juego.estado().pasos, 10);
+  juego.paso(0.01);   // lo que no se dio no queda debiendo
+  assert.equal(juego.estado().pasos, 10);
+  juego.aplazar(3600);
+  juego.paso(0.01);
+  assert.equal(juego.estado().pasos, 20);
+});
+
+test("la velocidad del reloj no cambia la partida", () => {
+  const jugar = dt => {
+    const juego = chico({ catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos, 2) }, velocidades: [[-1e9, 1000]] });
+    juego.velocidad(4);
+    while (!juego.terminado()) {
+      const d = juego.decisionPendiente();
+      if (d) juego.elegir(d.id, primera(d));
+      juego.setReproduciendo(true);
+      juego.paso(dt);
+    }
+    return juego;
+  };
+  const fino = jugar(0.016), grueso = jugar(0.5);
+  assert.equal(grueso.estado().pasos, fino.estado().pasos);
+  assert.equal(huella(grueso.motor()), huella(fino.motor()));
+  assert.deepEqual(grueso.registro(), fino.registro());
+  assert.deepEqual(grueso.acciones(), fino.acciones());
+  assert.ok(fino.acciones().length > 3);
+});
+
+test("misma semilla, origen, dificultad y elecciones: misma partida", () => {
+  const jugar = () => {
+    const juego = chico({ semilla: 11, dificultad: "dificil", catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos, 2), catastrofes: CATASTROFES } });
+    juego.avanzarSinReloj({ decide: primera });
+    return juego;
+  };
+  const a = jugar(), b = jugar();
+  assert.equal(huella(a.motor()), huella(b.motor()));
+  assert.deepEqual(a.registro(), b.registro());
+  assert.deepEqual(a.acciones(), b.acciones());
+  assert.deepEqual(a.resultado(), b.resultado());
+  assert.deepEqual(a.estado(), b.estado());
+});
+
+test("el rival toma otro origen, sorteado con la semilla", () => {
+  const vistos = new Set();
+  for (let semilla = 1; semilla <= 12; semilla++) {
+    const juego = chico({ semilla, origen: 1 });
+    const [o0, o1] = juego.estado().origenes;
+    assert.equal(o0, 1);
+    assert.notEqual(o1, 1);
+    const esperado = [0, 2][Math.floor(Azar.crear(Azar.derivar(semilla, "ia-origen"))() * 2)];
+    assert.equal(o1, esperado);
+    assert.equal(chico({ semilla, origen: 1 }).estado().origenes[1], o1);
+    vistos.add(o1);
+  }
+  assert.deepEqual([...vistos].sort(), [0, 2]);
+});
+
+test("la dificultad aplica sus bonos visibles", () => {
+  const saberTras = (dificultad, k) => {
+    const juego = chico({ dificultad, reglas: reglasCon({ reloj: { primeraDecisionSeg: 1e9 } }) });
+    for (let n = 0; n < 50; n++) juego.paso(0.1);
+    return juego.estado()[k].saber;
+  };
+  const facil = chico({ dificultad: "facil" }).estado().bonos, dificil = chico({ dificultad: "dificil" }).estado().bonos;
+  assert.deepEqual(chico().estado().bonos, { jugador: {}, rival: {}, texto: REGLAS.dificultades.normal.texto });
+  assert.deepEqual(facil.jugador, { saber: 1.15 });
+  assert.deepEqual(dificil.rival, { saber: 1.15, capacidad: 1.1 });
+  assert.equal(dificil.texto, REGLAS.dificultades.dificil.texto);
+  assert.ok(Math.abs(saberTras("facil", "jugador") / saberTras("normal", "jugador") - 1.15) < 1e-9);
+  assert.ok(saberTras("dificil", "rival") > 1.14 * saberTras("normal", "rival"));
+  assert.throws(() => chico({ dificultad: "imposible" }), /dificultad/);
+});
+
+// --- Llegadas y puntos ---
+
+test("llegar a una región con hito antes que en la realidad da su adelanto", () => {
+  // La punta oeste es de origen; todo lo demás es «Este», con un hito de fecha real futura
+  const historia = historiaTira({
+    regiones: [{ id: "oeste", nombre: "Oeste", hito: null, origen: true, cajas: [[-90, 90, -180, -7]] },
+      { id: "este", nombre: "el Este", hito: "este", cajas: [[-90, 90, -7, 180]] }],
+    hitos: [{ id: "este", titulo: "Este", corto: "Este", real: [0, 100], texto: "Real.", fuente: "Prueba" }]
+  });
+  const juego = chico({ historia, catalogos: { descubrimientos: arbolDe([]) } });
+  const eventos = eventosDe(juego);
+  for (let k = 0; k < 400 && !eventos.some(e => e.tipo === "llegada"); k++) { juego.setReproduciendo(true); juego.paso(0.5); }
+  const e = eventos.find(x => x.tipo === "llegada");
+  assert.ok(e, "tu pueblo no llegó al Este");
+  assert.equal(e.region, "este");
+  assert.deepEqual(e.real, [0, 100]);
+  assert.equal(juego.reproduciendo(), false);
+  const j = juego.estado().jugador;
+  assert.deepEqual(j.regiones.sort(), ["este", "oeste"]);
+  assert.equal(j.desglose.regiones, REGLAS.puntos.region);
+  assert.equal(j.desglose.adelanto, REGLAS.puntos.adelanto);
+  assert.equal(eventos.filter(x => x.tipo === "llegada").length, 1, "el rival no avisa sus llegadas ni el origen cuenta");
+});
+
+test("un refugio de crisis manda sobre el rumbo de una ruta", () => {
+  // Dos rutas iguales salvo su destino (una hacia el refugio de la crisis): si el refugio manda, da igual cuál se toma
+  const ruta = lon => [{ id: "r", nombre: "Ruta", region: "todo", requiere: [], puerta: [-5, 5, -10, -6], destino: { lat: 0, lon },
+    llegada: [[-5, 5, 9, 11]], efecto: { perder: 0.01, duracion: 5000 }, etiquetas: ["migrar"], detalle: "Detalle.", condicion: "Sin condición.",
+    real: { texto: "Real.", fecha: null, fuente: "Prueba" }, porque: "Porque." }];
+  const conRefugio = { ...sequia, refugio: { lat: 0, lon: -10, nombre: "el oeste" } };
+  const jugar = (lon, preparacion) => {
+    const juego = chico({ catalogos: { descubrimientos: arbolDe([]), rutas: ruta(lon), catastrofes: catastrofesDe(conRefugio) } });
+    juego.paso(0.1);
+    assert.equal(juego.decisionPendiente().tipo, "crisis");
+    juego.elegir(juego.decisionPendiente().id, preparacion);
+    assert.equal(juego.decisionPendiente().tipo, "ruta");
+    juego.elegir(juego.decisionPendiente().id, "r");
+    for (let k = 0; k < 50; k++) { juego.setReproduciendo(true); juego.paso(0.1); }
+    return huella(juego.motor());
+  };
+  assert.equal(jugar(10, "migrar"), jugar(-10, "migrar"));
+  assert.notEqual(jugar(10, "ritos"), jugar(-10, "ritos"), "sin refugio, el destino de la ruta sí cuenta");
+});
+
+test("un aviso que no toca a ningún pueblo no se muestra", () => {
+  const lejos = { ...sequia, zonas: [{ cajas: [[60, 90, -180, 180]], fraccion: 0.2 }] };
+  const juego = chico({ catalogos: { descubrimientos: arbolDe([]), catastrofes: catastrofesDe(lejos) } });
+  const eventos = eventosDe(juego);
+  for (let k = 0; k < 40; k++) juego.paso(0.5);
+  assert.equal(juego.estado().pasos > 100, true);
+  assert.ok(!eventos.some(e => e.tipo === "aviso" || e.tipo === "catastrofe"));
+  assert.equal(juego.decisionPendiente(), null);
+});

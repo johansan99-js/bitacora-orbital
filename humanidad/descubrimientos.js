@@ -91,6 +91,14 @@ const Descubrimientos = (() => {
       };
     }
 
+    // Resta saber del contador (un costo, como «Almacenar comida»: Juego pasa la fracción ya convertida en cantidad), sin bajar
+    // de cero ni tocar la investigación. Devuelve el saber que queda
+    function restar(cantidad) {
+      if (!(cantidad >= 0) || !Number.isFinite(cantidad)) throw new Error(`Saber inválido: ${cantidad}`);
+      saber = Math.max(0, saber - cantidad);
+      return saber;
+    }
+
     function estado() {
       return {
         saber,
@@ -100,7 +108,7 @@ const Descubrimientos = (() => {
       };
     }
 
-    return { revisar, elegir, avanzar, estado };
+    return { revisar, elegir, avanzar, restar, estado };
   }
 
   return { crear };

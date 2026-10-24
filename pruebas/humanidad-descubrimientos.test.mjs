@@ -370,3 +370,16 @@ test("elegir con un id viejo o una opción que no existe lanza", () => {
   assert.throws(() => d.elegir(dec.id, "fuego"), /no es la oferta abierta/);
   assert.throws(() => d.avanzar(-1, ctx), /Saber inválido/);
 });
+
+test("restar quita saber sin bajar de cero ni completar nada", () => {
+  const { d } = arbol();
+  const ctx = ctxDePrueba();
+  d.avanzar(10, ctx);
+  assert.equal(d.restar(4), 6);
+  assert.equal(d.estado().saber, 6);
+  assert.equal(d.restar(100), 0, "nunca por debajo de cero");
+  assert.equal(d.estado().saber, 0);
+  assert.equal(d.restar(0), 0);
+  assert.throws(() => d.restar(-1), /Saber inválido/);
+  assert.throws(() => d.restar(NaN), /Saber inválido/);
+});
