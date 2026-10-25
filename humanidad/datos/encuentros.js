@@ -77,20 +77,21 @@ const ENCUENTROS = (() => {
     },
 
     lugares: [
-      // --- Otras especies humanas de África ---
+      // --- Otras especies humanas de África. La caja de Kabwe va de Zambia a Tanzania, más ancha que el sitio: así los pueblos
+      // del este y del sur llegan antes de su última fecha (simplificación del juego) ---
+      { id: "kabwe", tu: "Con los humanos de Kabwe", cajas: [[-20, -2, 22, 36]], hasta: hace(274000)[0], momento: null,
+        titulo: "Otros humanos: los de Kabwe",
+        texto: "Tu gente encuentra a otros humanos, robustos y de cejas muy marcadas. ¿Cómo los trata?",
+        real: { texto: "El cráneo de Kabwe (o Broken Hill, en Zambia) es de un humano arcaico de hace unos 300.000 años, cuando nuestra especie ya vivía en otras partes de África.",
+                fecha: hace(324000, 274000), fuente: "Grün et al. (2020), Nature 580" },
+        porque: "En África vivieron varias especies humanas a la vez. En el juego, como Homo naledi, no dejan herencia.",
+        opciones: otraEspecie },
       { id: "naledi", tu: "Con Homo naledi", cajas: [[-30, -22, 22, 32]], hasta: hace(236000)[0], momento: null,
         titulo: "Otros humanos: Homo naledi",
         texto: "Tu gente encuentra a otros humanos, más bajos y de cerebro pequeño. ¿Cómo los trata?",
         real: { texto: "En la cueva Rising Star (Sudáfrica) hay restos de Homo naledi, una especie de cerebro pequeño, de entre unos 335.000 y 236.000 años: vivió en la misma época que los primeros de nuestra especie.",
                 fecha: hace(335000, 236000), fuente: "Dirks et al. (2017), eLife 6" },
         porque: "Nadie sabe si nuestra especie y Homo naledi llegaron a encontrarse. En el juego no dejan herencia: no hay pruebas de que se mezclaran.",
-        opciones: otraEspecie },
-      { id: "kabwe", tu: "Con los humanos de Kabwe", cajas: [[-20, -8, 22, 34]], hasta: hace(274000)[0], momento: null,
-        titulo: "Otros humanos: los de Kabwe",
-        texto: "Tu gente encuentra a otros humanos, robustos y de cejas muy marcadas. ¿Cómo los trata?",
-        real: { texto: "El cráneo de Kabwe (o Broken Hill, en Zambia) es de un humano arcaico de hace unos 300.000 años, cuando nuestra especie ya vivía en otras partes de África.",
-                fecha: hace(324000, 274000), fuente: "Grün et al. (2020), Nature 580" },
-        porque: "En África vivieron varias especies humanas a la vez. En el juego, como Homo naledi, no dejan herencia.",
         opciones: otraEspecie },
 
       // --- Otros grupos de nuestra especie, en orden de fecha ---
@@ -104,13 +105,13 @@ const ENCUENTROS = (() => {
           { id: "mariscar", texto: "Aprender a mariscar", detalle: "La costa te sienta mejor y alimenta más por 10.000 años.", etiquetas: ["mar", "crecer"],
             efecto: { mods: { aptitud: [{ donde: COSTA, valor: 1.2 }], capacidad: [{ donde: COSTA, valor: 1.1 }] }, duracion: 10000 } },
           intercambiar("Un 5 % más de saber y algo de ánimo."),
-          seguir("Tu gente se mueve más durante 5.000 años, tierra adentro.")
+          seguir("Tu gente se mueve más durante 5.000 años.")
         ] },
-      { id: "bizmoune", tu: "En Bizmoune", cajas: MAGREB, desde: hace(150000, 142000)[0], momento: null,
+      { id: "bizmoune", tu: "En Bizmoune", cajas: MAGREB, desde: hace(142000)[0], momento: null,
         titulo: "Adornos de concha: Bizmoune",
         texto: "Un grupo vecino lleva conchas perforadas colgadas al cuello. ¿Qué hace tu gente?",
         real: { texto: "En la cueva de Bizmoune (Marruecos) hay conchas perforadas de hace al menos 142.000 años: de los adornos más antiguos que se conocen.",
-                fecha: hace(150000, 142000), fuente: "Sehasseh et al. (2021), Science Advances 7" },
+                fecha: hace(142000), fuente: "Sehasseh et al. (2021), Science Advances 7" },
         porque: "Un adorno dice a qué grupo perteneces: es una de las primeras huellas de los símbolos. En el juego, compartirlos une a la gente.",
         opciones: [
           intercambiar("Un 5 % más de saber y algo de ánimo."),
@@ -125,8 +126,8 @@ const ENCUENTROS = (() => {
                 fecha: hace(120000, 90000), fuente: "Hallett et al. (2021), iScience 24" },
         porque: "Con buenas pieles se aguanta mejor el frío y la noche. En el juego, aprender su técnica hace que tu tierra rinda más por un tiempo.",
         opciones: [
-          { id: "pieles", texto: "Aprender a trabajar pieles", detalle: "Tu tierra alimenta un 5 % más y el frío te sienta mejor por 10.000 años.",
-            etiquetas: ["crecer", "frio"], efecto: { mods: { capacidad: [{ donde: TODO, valor: 1.05 }], aptitud: [{ donde: { frio: true }, valor: 1.2 }] }, duracion: 10000 } },
+          { id: "pieles", texto: "Aprender a trabajar pieles", detalle: "Con pieles se aguanta la noche: tu tierra te sienta mejor por 10.000 años.",
+            etiquetas: ["crecer"], efecto: { mods: { capacidad: [{ donde: TODO, valor: 1.05 }], aptitud: [{ donde: TODO, valor: 1.1 }] }, duracion: 10000 } },
           intercambiar("Un 5 % más de saber y algo de ánimo."),
           seguir("Tu gente se mueve más durante 5.000 años.")
         ] },
@@ -140,7 +141,7 @@ const ENCUENTROS = (() => {
           { id: "cristales", texto: "Juntar cristales como ellos", detalle: "Mucho más ánimo: tu gente guarda cosas bellas.", etiquetas: ["animo"],
             efecto: { animo: 10 } },
           intercambiar("Un 5 % más de saber y algo de ánimo."),
-          seguir("Tu gente se mueve más durante 5.000 años, por el Kalahari húmedo.")
+          seguir("Tu gente se mueve más durante 5.000 años.")
         ] },
       { id: "blombos", tu: "En Blombos", cajas: SUR, desde: hace(100000)[0], momento: null,
         titulo: "Un taller de ocre: Blombos",
@@ -164,7 +165,7 @@ const ENCUENTROS = (() => {
           { id: "red", texto: "Unirse a la red", detalle: "Un 10 % más de saber.", etiquetas: ["saber"], efecto: { saber: 0.1 } },
           { id: "adornos", texto: "Quedarse con las conchas", detalle: "Mucho más ánimo: tu gente las lleva con orgullo.", etiquetas: ["animo"],
             efecto: { animo: 10 } },
-          seguir("Tu gente se mueve más durante 5.000 años, hacia la costa.")
+          seguir("Tu gente se mueve más durante 5.000 años.")
         ] },
       { id: "mtoto", tu: "En Panga ya Saidi", cajas: ESTE, desde: hace(78000)[0], momento: null,
         titulo: "Una despedida: Panga ya Saidi",
@@ -189,7 +190,7 @@ const ENCUENTROS = (() => {
           intercambiar("Un 5 % más de saber y algo de ánimo."),
           seguir("Tu gente se mueve más durante 5.000 años.")
         ] },
-      { id: "microlitos", tu: "En Pinnacle Point", cajas: SUR, desde: hace(71000)[0], momento: null,
+      { id: "microlitos", tu: "En Pinnacle Point, con los microlitos", cajas: SUR, desde: hace(71000)[0], momento: null,
         titulo: "Piedras pequeñas: Pinnacle Point",
         texto: "Un grupo calienta la piedra al fuego y talla puntas pequeñas para armas arrojadizas. ¿Qué hace tu gente?",
         real: { texto: "En Pinnacle Point (Sudáfrica), hace unos 71.000 años, se tallaban piedras pequeñas (microlitos) de una roca calentada antes al fuego, quizá para puntas de armas arrojadizas.",
@@ -203,7 +204,7 @@ const ENCUENTROS = (() => {
       { id: "diepkloof", tu: "En Diepkloof", cajas: SUR, desde: hace(60000)[0], momento: null,
         titulo: "Cáscaras grabadas: Diepkloof",
         texto: "Un grupo lleva agua en cáscaras de huevo de avestruz grabadas con líneas. ¿Qué hace tu gente?",
-        real: { texto: "En Diepkloof (Sudáfrica) hay trozos de cáscaras de huevo de avestruz grabadas con dibujos que se repiten, de hace unos 60.000 años. Se usaban para llevar agua.",
+        real: { texto: "En Diepkloof (Sudáfrica) hay trozos de cáscaras de huevo de avestruz grabadas con dibujos que se repiten, de hace unos 60.000 años. Probablemente se usaban para llevar agua.",
                 fecha: hace(60000), fuente: "Texier et al. (2010), PNAS 107" },
         porque: "Quien puede llevar agua puede cruzar tierras secas. En el juego, el desierto te sienta mejor por un tiempo.",
         opciones: [
@@ -236,7 +237,7 @@ const ENCUENTROS = (() => {
           intercambiar("Un 5 % más de saber y algo de ánimo."),
           seguir("Tu gente se mueve más durante 5.000 años.")
         ] },
-      { id: "bellotas", tu: "En Taforalt", cajas: MAGREB, desde: hace(15000, 13700)[0], momento: null,
+      { id: "bellotas", tu: "En Taforalt, con las bellotas", cajas: MAGREB, desde: hace(15000, 13700)[0], momento: null,
         titulo: "Bellotas y piñones: Taforalt",
         texto: "Un grupo junta bellotas y piñones y los guarda para todo el año. ¿Qué hace tu gente?",
         real: { texto: "En Taforalt (Marruecos), hace unos 15.000 años, la gente comía tantas bellotas y piñones que tenía muchas caries, miles de años antes de la agricultura.",

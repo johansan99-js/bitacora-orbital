@@ -24,7 +24,7 @@ const RUTAS = (() => {
       porque: "El Sinaí es el único paso por tierra entre África y Asia. En el juego, la ruta empuja a tu gente hacia allá un tiempo y el viaje cuesta gente." },
 
     { id: "arabia", nombre: "Arabia, por Bab el-Mandeb", region: "arabia", requiere: [], momento: "salida_africa",
-      puerta: [10, 16, 38, 44], destino: { lat: 20, lon: 50 }, llegada: [[15, 24, 45, 56]],
+      puerta: [4, 16, 34, 44], destino: { lat: 20, lon: 50 }, llegada: [[15, 24, 45, 56]],
       efecto: { perder: 0.08, duracion: 5000, cruce: 3 }, etiquetas: ["migrar", "mar"],
       detalle: "Cruzas el estrecho y vas a Arabia por 5.000 años; pierdes el 8 % en el mar.",
       condicion: "El mar está {nivel} m más bajo que hoy.",
@@ -135,8 +135,10 @@ const RUTAS = (() => {
               fecha: null, fuente: "Yellen et al. (1995), Science 268" },
       porque: "Los Grandes Lagos son una tierra rica en agua en el centro de África. En el juego, la ruta lleva a tu gente hacia el este, camino del Cuerno." },
 
+    // El Cuerno es para quien viene del sur: su puerta acaba al sur de Omo, porque la gente de Omo llega a las tierras altas casi
+    // enseguida y la ruta se cerraría sin ofrecerse. Desde Omo, la puerta de Arabia baja hasta su celda
     { id: "cuerno", nombre: "Hacia el Cuerno de África", region: "africa", requiere: [],
-      puerta: [-10, 6, 26, 42], destino: { lat: 11, lon: 39 }, llegada: [[8, 14, 34, 42]],
+      puerta: [-10, 2, 26, 42], destino: { lat: 11, lon: 39 }, llegada: [[8, 14, 34, 42]],
       efecto: { perder: 0.03, duracion: 8000 }, etiquetas: ["migrar"],
       detalle: "Tu gente sube hacia Etiopía por 8.000 años; pierdes el 3 %.",
       condicion: "El mar está {nivel} m más bajo que hoy: el estrecho de Bab el-Mandeb se acorta.",

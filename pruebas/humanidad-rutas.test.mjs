@@ -91,6 +91,8 @@ test("los catálogos de rutas y encuentros son válidos", () => {
   const lugares = ENCUENTROS.lugares;
   assert.ok(lugares.length >= 10);
   assert.equal(new Set(lugares.map(l => l.id)).size, lugares.length, "ids de lugar repetidos");
+  // Cada lugar empieza su línea de la Bitácora de otra manera (dos en la misma cueva no se confunden)
+  assert.equal(new Set(lugares.map(l => l.tu)).size, lugares.length, "líneas «tu» repetidas");
   for (const l of lugares) {
     assert.ok(l.tu && l.titulo && l.texto && l.porque, l.id);
     assert.ok(l.cajas.length > 0 && l.cajas.every(caja), `${l.id}: cajas`);
@@ -169,6 +171,31 @@ test("cada origen tiene al menos 2 rutas que salen de su celda, y las de África
   assert.ok(toca("costa_oriental", "cuerno"));
   assert.ok(toca("interior_lagos", "cuerno"));
   assert.ok(toca("cuerno", "arabia"));
+});
+
+test("en una partida real temprana, cada origen recibe de verdad la oferta de cada ruta que sale de su celda (y los del este y el sur, la de Kabwe)", () => {
+  // Que la celda de origen esté en la puerta y fuera de la llegada no basta: si la gente llega a la caja de llegada antes de la
+  // primera oferta, la ruta se cierra sin mostrarse. Se juega hasta hace unos 200.000 años, eligiendo siempre «Moverse solo».
+  // Kabwe solo se ofrece hasta hace 274.000 años: los pueblos del este y del sur tienen que alcanzarla a tiempo
+  const MUNDO = require("../poblacion/mundo.js");
+  const Juego = require("../humanidad/juego.js"), Rival = require("../humanidad/rival.js"), Azar = require("../humanidad/azar.js");
+  HISTORIA.origenes.forEach((o, origen) => {
+    const juego = Juego.crear(MUNDO, HISTORIA, { semilla: 3, origen, dificultad: "normal", presupuestoMs: Infinity });
+    const motor = juego.motor(), celda = motor.celdaDe(o.lat, o.lon);
+    const suyas = RUTAS.filter(r => r.requiere.length === 0 && motor.celdasEnCajas([r.puerta]).includes(celda)).map(r => r.id);
+    const bot = Rival.crear({ semilla: Azar.derivar(3, "bot"), perfil: "equilibrado" });
+    const ofrecidas = new Set(), lugares = new Set();
+    const decide = dec => {
+      if (dec.tipo === "ruta") { dec.opciones.forEach(x => ofrecidas.add(x.id)); return "solo"; }
+      if (dec.lugar) lugares.add(dec.lugar);
+      const e = juego.estado(), v = x => ({ gente: x.gente, saber: x.saber, animo: x.animo });
+      return bot.decidir(dec, { yo: v(e.jugador), otro: v(e.rival), medida: null });
+    };
+    for (let p = 1; motor.año() < -200000 && juego.avanzarSinReloj({ hasta: p, decide }) !== "fin"; p++);
+    assert.ok(suyas.length >= 2, `${o.nombre}: ${suyas}`);
+    assert.deepEqual(suyas.filter(id => !ofrecidas.has(id)), [], `${o.nombre}: rutas de su celda que no se ofrecieron (ofrecidas: ${[...ofrecidas]})`);
+    if (origen > 0) assert.ok(lugares.has("kabwe"), `${o.nombre}: no se encontró con los de Kabwe (lugares: ${[...lugares]})`);
+  });
 });
 
 test("en el mapa real, cada lugar de África tiene tierra y Marruecos y Sudáfrica tienen varios a lo largo de la partida", () => {
