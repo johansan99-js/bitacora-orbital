@@ -85,6 +85,21 @@ const Juego = (() => {
         conocidas: new Set(medida.regiones), llegadas: [], crisis: 0, ciudad: false, congelado: null };
     });
     let pasos = 0, seg = 0, jugando = true, mult = 2, debe = 0, fin = null;
+    // La prisa (R.reloj.prisa): pasados `desdeSeg` de reloj sin nada para ti (quietoSeg: los segundos de reloj de lo último que
+    // te llegó), el reloj de verdad se apura en `rampaSeg` de reloj hasta `max`. Solo cambia cuánto dura en tiempo real: los
+    // segundos de reloj (seg) y la partida no cambian. segReal: los segundos de verdad a ×1 que llevaría la partida con la prisa
+    const prisaR = R.reloj.prisa ?? { desdeSeg: Infinity, rampaSeg: 1, max: 1 };
+    let quietoSeg = 0, segReal = 0;
+    const prisa = () => {
+      const x = (seg - quietoSeg - prisaR.desdeSeg) / prisaR.rampaSeg;
+      return x <= 0 ? 1 : 1 + (prisaR.max - 1) * Math.min(1, x);
+    };
+    // Lo que te llega (lo que pausa o te muestra algo) y vuelve la prisa a 1: decisiones, llegadas, tus descubrimientos, tus
+    // golpes y momentos (el de un golpe tuyo llega junto al golpe) y los avisos que te afectan (los del rival y los de crisis que
+    // no te tocan, no)
+    const paraTi = e => e.tipo === "decision" || e.tipo === "llegada" ||
+      ((e.tipo === "descubrimiento" || e.tipo === "catastrofe" || e.tipo === "momento") && e.pueblo === 0) ||
+      (e.tipo === "aviso" && (e.pueblo === 0 || !!(e.aviso && e.aviso.afecta[0])));
     const cola = [], registro = [], acciones = [];
     // avisoDe: decisión de crisis → su aviso; mostrados: aviso → a quién afecta (los que no afectan a nadie no se muestran)
     const avisoDe = new Map(), mostrados = new Map();
@@ -99,6 +114,7 @@ const Juego = (() => {
     let enPaso = false, porEmitir = [];
     const anotar = x => registro.push({ paso: pasos, año: Math.round(motor.año()), ...x });
     const avisar = e => {
+      if (paraTi(e)) quietoSeg = seg;
       if (!SIN_REGISTRO.has(e.tipo)) anotar(e);
       if (enPaso) porEmitir.push(e); else emitir(e);
     };
@@ -239,7 +255,10 @@ const Juego = (() => {
     // --- Después de cada paso del motor, en este orden ---
     function despuesDelPaso(añoAntes, d) {
       pasos++;
-      seg += d / MotorRef.tramo(velocidades, añoAntes);
+      // La prisa de este paso es la de antes de darlo (depende solo de la partida: también vale sin reloj)
+      const dSeg = d / MotorRef.tramo(velocidades, añoAntes), apuro = prisa();
+      seg += dSeg;
+      segReal += dSeg / apuro;
       const año = motor.año();
       for (const e of efectos) { e.vencer(año); e.sincronizar(); }
       // 1. Medir a los dos
@@ -330,8 +349,8 @@ const Juego = (() => {
     }
 
     // --- Reloj: como Partida (pasos completos del motor y `debe`), pero la deuda nunca pasa de 10 pasos: un dt enorme (pestaña
-    // oculta) no se recupera. Con una decisión abierta no pasa nada ---
-    const añosPorSegundo = () => MotorRef.tramo(velocidades, motor.año()) * MULTIPLICADORES[mult];
+    // oculta) no se recupera. Con una decisión abierta no pasa nada. La prisa multiplica los años por segundo de verdad ---
+    const añosPorSegundo = () => MotorRef.tramo(velocidades, motor.año()) * MULTIPLICADORES[mult] * prisa();
     function acumular(dt) { debe = Math.min(debe + dt * añosPorSegundo(), 10 * motor.pasoMax()); }
     function aplazar(dt) { if (jugando && !fin && !cola.length && dt > 0) acumular(dt); }
     function paso(dt) {
@@ -380,6 +399,7 @@ const Juego = (() => {
       const comparacion = resolver(0, dec, opcionId);
       acciones.push({ paso: pasos, decision: decisionId, opcion: opcionId });
       cola.shift();
+      quietoSeg = seg;
       if (comparacion) avisar({ tipo: "comparacion", pueblo: 0, comparacion });
       if (cola.length) avisar({ tipo: "decision", decision: cola[0] });
       return { comparacion };
@@ -400,6 +420,8 @@ const Juego = (() => {
       paso,
       aplazar,
       añosPorSegundo,
+      // La prisa de ahora (1 = sin apuro), para el indicador de velocidad
+      prisa,
       reproduciendo: () => jugando,
       setReproduciendo(b) {
         jugando = !!b && !fin && !cola.length;
@@ -413,7 +435,9 @@ const Juego = (() => {
       elegir,
       avanzarSinReloj,
       estado: () => ({ año: motor.año(), pasos, semilla, origenes: origenes.slice(), dificultad,
-        bonos: { jugador: { ...bonos[0] }, rival: { ...bonos[1] }, texto: dif.texto }, jugador: vistaPueblo(0), rival: vistaPueblo(1) }),
+        bonos: { jugador: { ...bonos[0] }, rival: { ...bonos[1] }, texto: dif.texto }, jugador: vistaPueblo(0), rival: vistaPueblo(1),
+        // seg: segundos de reloj (a ×1); real: los de verdad a ×1 con la prisa; prisa: la de ahora (1 = sin apuro)
+        reloj: { seg, real: segReal, prisa: prisa() } }),
       terminado: () => fin !== null,
       resultado,
       registro: () => registro.slice(),

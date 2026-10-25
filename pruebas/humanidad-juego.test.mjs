@@ -340,6 +340,80 @@ test("el rival se extingue: sus puntos quedan fijos y la partida sigue", () => {
 
 // --- Reloj ---
 
+// La prisa de prueba: tras 1 s de reloj sin nada para ti, sube en 1 s hasta ×4; la primera decisión, a los 3 s
+const conPrisa = (prisa = { desdeSeg: 1, rampaSeg: 1, max: 4 }, reloj = {}) =>
+  reglasCon({ reloj: { primeraDecisionSeg: 3, intervaloSeg: 1, prisa, ...reloj } });
+const cerca = (a, b, texto) => assert.ok(Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(b)), `${texto}: ${a} ≠ ${b}`);
+
+test("sin nada para ti el reloj se apura hasta max, y una decisión lo devuelve a 1", () => {
+  const juego = chico({ reglas: conPrisa(), catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos) } });
+  const base = juego.añosPorSegundo();
+  assert.equal(juego.estado().reloj.prisa, 1);
+  juego.avanzarSinReloj({ hasta: 15 });   // 1,5 s: a mitad de la rampa
+  cerca(juego.estado().reloj.prisa, 2.5, "a mitad de la rampa");
+  juego.avanzarSinReloj({ hasta: 25 });   // 2,5 s: arriba
+  assert.equal(juego.estado().reloj.prisa, 4);
+  cerca(juego.añosPorSegundo(), 4 * base, "años por segundo con prisa");
+  const r = juego.estado().reloj;
+  assert.ok(r.real < r.seg, `segundos reales ${r.real} < de reloj ${r.seg}`);
+  assert.equal(juego.avanzarSinReloj(), "decision");
+  assert.equal(juego.estado().reloj.prisa, 1);
+  cerca(juego.añosPorSegundo(), base, "años por segundo tras la decisión");
+});
+
+test("un aviso para ti (sin pausa) también devuelve la prisa a 1", () => {
+  const juego = chico({ reglas: conPrisa(), catalogos: { descubrimientos: arbolDe([nodo("solo", 1e12)]) } });
+  const prisas = [];
+  juego.alEvento(e => { if (e.tipo === "aviso") prisas.push(juego.estado().reloj.prisa); });
+  juego.avanzarSinReloj({ hasta: 25 });
+  assert.equal(juego.estado().reloj.prisa, 4);
+  juego.avanzarSinReloj({ hasta: 40 });
+  assert.equal(juego.decisionPendiente(), null);
+  assert.deepEqual(prisas, [1], "el aviso «empieza a investigar» llega con la prisa ya en 1");
+  assert.ok(juego.estado().reloj.prisa < 4);
+});
+
+test("en el navegador la prisa acorta los tramos vacíos: con paso(dt), menos segundos de verdad", () => {
+  const juego = chico({ reglas: conPrisa(), catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos) } });
+  let real = 0;
+  while (!juego.decisionPendiente() && real < 10) { juego.paso(0.01); real += 0.01; }
+  assert.ok(juego.decisionPendiente(), "llegó la primera decisión");
+  const r = juego.estado().reloj;
+  assert.ok(r.seg >= 3 - 1e-9);
+  assert.ok(real < 2.6, `llegó a los ${real.toFixed(2)} s de verdad (sin prisa, 3 s)`);
+  assert.ok(Math.abs(r.real - real) < 0.1, `reloj.real ${r.real} ≈ ${real.toFixed(2)} s medidos`);
+});
+
+test("la prisa no cambia la partida: mismos pasos, registro y resultado; los segundos reales, menos o iguales", () => {
+  const jugar = (prisa, conReloj = false) => {
+    const juego = chico({ semilla: 11, reglas: conPrisa(prisa, { primeraDecisionSeg: 0 }),
+      catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos, 2), catastrofes: CATASTROFES } });
+    if (!conReloj) juego.avanzarSinReloj({ decide: primera });
+    else while (!juego.terminado()) {
+      const d = juego.decisionPendiente();
+      if (d) juego.elegir(d.id, primera(d));
+      juego.setReproduciendo(true);
+      juego.paso(0.05);
+    }
+    return juego;
+  };
+  const sin = jugar({ desdeSeg: 1e9, rampaSeg: 1, max: 8 }), con = jugar({ desdeSeg: 0.2, rampaSeg: 0.3, max: 8 });
+  const conReloj = jugar({ desdeSeg: 0.2, rampaSeg: 0.3, max: 8 }, true);
+  const sinReloj = ({ reloj, ...resto }) => resto;
+  for (const otro of [con, conReloj]) {
+    assert.equal(huella(otro.motor()), huella(sin.motor()));
+    assert.deepEqual(otro.registro(), sin.registro());
+    assert.deepEqual(otro.acciones(), sin.acciones());
+    assert.deepEqual(otro.resultado(), sin.resultado());
+    assert.deepEqual(sinReloj(otro.estado()), sinReloj(sin.estado()));
+    assert.equal(otro.estado().reloj.seg, sin.estado().reloj.seg);
+  }
+  assert.ok(sin.acciones().length > 3);
+  assert.equal(sin.estado().reloj.real, sin.estado().reloj.seg, "sin tramos vacíos (prisa que nunca llega), iguales");
+  assert.ok(con.estado().reloj.real < con.estado().reloj.seg);
+  assert.equal(conReloj.estado().reloj.real, con.estado().reloj.real, "los segundos reales dependen solo de la partida");
+});
+
 test("pestaña oculta: paso(3600) da como mucho 10 pasos del motor", () => {
   const juego = chico({ catalogos: { descubrimientos: arbolDe([]) }, reloj: () => 0, presupuestoMs: 3 });
   juego.paso(3600);

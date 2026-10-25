@@ -57,6 +57,9 @@ const Interfaz = (() => {
     return x.toLocaleString("es");
   }
 
-  return { textoResultado, textoTipo, textoComparacion, textoProbabilidad, textoBonos, textoRango, textoGente, origenes };
+  // La velocidad del reloj: «×2», y «×2 ⏩» mientras va apurado porque no hay nada que decidir (prisa > 1)
+  const textoVelocidad = (mult, prisa = 1) => `×${mult.toLocaleString("es")}${prisa > 1 ? " ⏩" : ""}`;
+
+  return { textoResultado, textoTipo, textoComparacion, textoProbabilidad, textoBonos, textoRango, textoGente, textoVelocidad, origenes };
 })();
 if (typeof module !== "undefined") module.exports = Interfaz;

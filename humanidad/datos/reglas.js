@@ -52,10 +52,16 @@ const REGLAS_HUMANIDAD = {
   // El reloj de la partida (juego.js). velocidades: años por segundo de reloj a ×1, por tramos [desde el año, años/s], como
   // historia.velocidades pero propia de la demo; ctx.añosDe(seg) usa esta tabla (a ×1). Entre dos decisiones de un pueblo que no
   // son crisis pasan al menos `intervaloSeg` de reloj, y la primera no llega antes de `primeraDecisionSeg`. Sin ciudad, la
-  // partida termina en el año `fin` (3000 a. C.)
+  // partida termina en el año `fin` (3000 a. C.). prisa: tras `desdeSeg` de reloj sin nada para ti (una decisión, un aviso que
+  // te afecta, un momento, una llegada, un descubrimiento tuyo), el reloj de verdad se apura poco a poco (en `rampaSeg` de reloj)
+  // hasta `max` veces, y vuelve a 1 en cuanto te llega algo. No cambia la partida, solo cuánto dura (los avisos de crisis llegan
+  // con su decisión, que pausa, y los textos de aviso duran lo mismo en tiempo real). Con 25/20/8 el hueco más largo seguía en
+  // unos 130 s (tras cada tarjeta vuelven los `desdeSeg` a ×1); con 15/10/20, media 21 s y p90 87 s (prueba de juego, 20 partidas).
+  // Más de ×20 tampoco serviría: en el navegador cada paso del motor cuesta ~2 ms y el reloj da a lo sumo 3 ms por cuadro
   reloj: {
     velocidades: [[-298000, 400], [-200000, 300], [-100000, 120], [-40000, 70], [-12000, 40], [-10000, 12]],
-    primeraDecisionSeg: 12, intervaloSeg: 15, fin: -3000
+    primeraDecisionSeg: 12, intervaloSeg: 15, fin: -3000,
+    prisa: { desdeSeg: 15, rampaSeg: 10, max: 20 }
   },
 
   // Qué decisión va primero cuando un pueblo tiene varias en el mismo paso (las crisis no esperan el intervalo; de las demás

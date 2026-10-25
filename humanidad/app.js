@@ -333,8 +333,10 @@ const App = (() => {
     const jugando = juego.reproduciendo(), b = $("btn-play");
     b.textContent = jugando ? "❚❚" : "▶";
     b.setAttribute("aria-label", jugando ? "Pausar" : "Seguir");
-    const v = MULT[mult];
-    $("velocidad").textContent = `×${v.toLocaleString("es")}`;
+    // ⏩: el reloj va apurado porque no hay nada que decidir
+    const prisa = juego.prisa();
+    $("velocidad").textContent = Interfaz.textoVelocidad(MULT[mult], prisa);
+    $("velocidad").title = prisa > 1 ? "El tiempo va más rápido mientras no hay nada que decidir" : "";
     $("btn-lento").disabled = mult === 0;
     $("btn-rapido").disabled = mult === MULT.length - 1;
   }
@@ -356,6 +358,7 @@ const App = (() => {
       if (segSinGuardar >= GUARDAR_SEG) guardar();
     }
     actualizarHUD();
+    actualizarReloj();
     mostrarRutasActivas();
   }
 

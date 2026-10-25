@@ -57,3 +57,10 @@ test("textoBonos muestra el texto de cada dificultad tal como está en las regla
   for (const [id, d] of Object.entries(REGLAS_HUMANIDAD.dificultades)) assert.equal(Interfaz.textoBonos(id), d.texto);
   assert.equal(Interfaz.textoBonos("nada"), "");
 });
+
+test("textoVelocidad muestra el multiplicador y ⏩ mientras el reloj va apurado", () => {
+  assert.equal(Interfaz.textoVelocidad(1, 1), "×1");
+  assert.equal(Interfaz.textoVelocidad(2, 1), "×2");
+  assert.equal(Interfaz.textoVelocidad(2, 3.5), "×2 ⏩");
+  assert.equal(Interfaz.textoVelocidad(0.5, 1), `×${(0.5).toLocaleString("es")}`);
+});

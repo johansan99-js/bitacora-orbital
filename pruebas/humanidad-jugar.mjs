@@ -1,6 +1,7 @@
 // Prueba de juego de «Humanidad»: partidas completas con el mapa real, con un jugador automático razonable (la IA con el perfil
 // «equilibrado» y su propia semilla), comparadas con los criterios del plan. Los orígenes rotan entre partidas.
-// Los segundos de reloj salen de REGLAS_HUMANIDAD.reloj.velocidades (a ×1) sobre los años jugados; la duración estimada suma
+// Los segundos son los de verdad a ×1 que lleva el juego (estado().reloj.real: el reloj con la prisa de los tramos sin nada que
+// decidir, ver REGLAS_HUMANIDAD.reloj.prisa); la duración estimada suma
 // SEG_DECISION por cada decisión del jugador y SEG_MOMENTO por cada momento ilustrado. Segundos entre decisiones de una partida:
 // su reloj entre sus decisiones; huecos: también el del inicio a la primera y el de la última al final. Gana la IA si el resultado
 // es derrota o derrota ajustada. El A/B (semillas 1001–1010, Normal) fuerza cada opción la primera vez que se ofrece y cuenta,
@@ -10,9 +11,8 @@
 //   --detalle   una línea por partida (a la salida de errores)
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const MUNDO = require("../poblacion/mundo.js"), HISTORIA = require("../poblacion/datos.js"), Motor = require("../poblacion/motor.js");
+const MUNDO = require("../poblacion/mundo.js"), HISTORIA = require("../poblacion/datos.js");
 const Juego = require("../humanidad/juego.js"), Rival = require("../humanidad/rival.js"), Azar = require("../humanidad/azar.js");
-const REGLAS = require("../humanidad/datos/reglas.js");
 const CATASTROFES = require("../humanidad/datos/catastrofes.js");
 
 const args = process.argv.slice(2), opciones = new Set(args.filter(a => a.startsWith("--")));
@@ -20,7 +20,6 @@ const n = Number(args.find(a => !a.startsWith("--")) || 20);
 const conAB = !opciones.has("--sin-ab"), detalle = opciones.has("--detalle");
 const SEG_DECISION = 25, SEG_MOMENTO = 8, PARES_AB = 10;
 const DIFICULTADES = ["facil", "normal", "dificil"];
-const velocidades = REGLAS.reloj.velocidades;
 
 // Una partida. politica: "bot" (equilibrado) o "recolector" (el mismo, pero nunca elige cultivo); forzar: { tipo, opcion } fuerza
 // esa opción la primera vez que el jugador tiene una decisión de ese tipo que la ofrece (para el A/B)
@@ -33,9 +32,9 @@ function jugar(semilla, origen, dificultad, politica = "bot", forzar = null) {
   let momentos = 0, sequias = 0, crisis = 0;
   const AL_AZAR = new Set(CATASTROFES.lista.filter(c => c.tipo === "azar").map(c => c.id));
   juego.alEvento(e => { if (e.tipo === "momento") momentos++; if (e.tipo === "aviso" && e.aviso && AL_AZAR.has(e.aviso.catastrofe)) sequias++; });
-  // Reloj: avanzarSinReloj da a lo sumo un paso por llamada, así que basta con mirar el año antes de cada decisión y al final
-  let seg = 0, añoVisto = motor.año();
-  const sincronizar = () => { const a = motor.año(); if (a > añoVisto) { seg += (a - añoVisto) / Motor.tramo(velocidades, añoVisto); añoVisto = a; } };
+  // Reloj: los segundos de verdad del juego, mirados en cada decisión y al final
+  let seg = 0;
+  const sincronizar = () => { seg = juego.estado().reloj.real; };
   const momentosDecision = [];
   let primeraDescubrir = null, rutaTemprana = false, forzada = false;
   const vista = x => ({ gente: x.gente, saber: x.saber, animo: x.animo });
@@ -53,7 +52,7 @@ function jugar(semilla, origen, dificultad, politica = "bot", forzar = null) {
     }
     return bot.decidir(dec, v);
   }
-  for (let p = 1; juego.avanzarSinReloj({ hasta: p, decide }) !== "fin"; p++) sincronizar();
+  juego.avanzarSinReloj({ decide });
   sincronizar();
   const r = juego.resultado(), e = juego.estado();
   const huecos = momentosDecision.map((s, i) => s - (i ? momentosDecision[i - 1] : 0)).concat(seg - (momentosDecision.at(-1) ?? 0));
@@ -115,9 +114,9 @@ let ok = true;
 const fila = (bien, texto) => { ok = ok && bien; console.log(`${bien ? "✓" : "✗"} ${texto}`); };
 console.log("\n");
 const durMed = pct(N.map(x => x.minutos), 0.5);
-fila(durMed >= 45 && durMed <= 75, `duración estimada (Normal): mediana ${durMed.toFixed(1)} min (p10 ${pct(N.map(x => x.minutos), 0.1).toFixed(1)}, p90 ${pct(N.map(x => x.minutos), 0.9).toFixed(1)}; ventana 45–75; reloj ${Math.round(pct(N.map(x => x.seg), 0.5))} s + ${SEG_DECISION} s por decisión + ${SEG_MOMENTO} s por momento)`);
+fila(durMed >= 45 && durMed <= 75, `duración estimada (Normal): mediana ${durMed.toFixed(1)} min (p10 ${pct(N.map(x => x.minutos), 0.1).toFixed(1)}, p90 ${pct(N.map(x => x.minutos), 0.9).toFixed(1)}; ventana 45–75; reloj de verdad ${Math.round(pct(N.map(x => x.seg), 0.5))} s + ${SEG_DECISION} s por decisión + ${SEG_MOMENTO} s por momento)`);
 const entreMed = pct(N.map(x => x.entre), 0.5);
-fila(entreMed >= 20 && entreMed <= 40, `segundos de reloj entre decisiones del jugador (media por partida, Normal): mediana ${entreMed.toFixed(1)} s (ventana 20–40; decisiones por partida p10/med/p90 ${pct(N.map(x => x.decisiones), 0.1)} / ${pct(N.map(x => x.decisiones), 0.5)} / ${pct(N.map(x => x.decisiones), 0.9)})`);
+fila(entreMed >= 20 && entreMed <= 40, `segundos de verdad entre decisiones del jugador (media por partida, Normal): mediana ${entreMed.toFixed(1)} s (ventana 20–40; decisiones por partida p10/med/p90 ${pct(N.map(x => x.decisiones), 0.1)} / ${pct(N.map(x => x.decisiones), 0.5)} / ${pct(N.map(x => x.decisiones), 0.9)})`);
 const huecoP90 = pct(N.map(x => x.hueco), 0.9);
 fila(huecoP90 <= 90, `hueco más largo sin decisiones (Normal): p90 ${Math.round(huecoP90)} s (máximo 90)`);
 const todas = [...DIFICULTADES.flatMap(d => res[d]), ...recolector], primeras = todas.map(x => x.primeraDescubrir);
