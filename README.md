@@ -29,7 +29,7 @@ Para que nada llegue a `main` sin pasar las pruebas, el dueño del repositorio l
 
 ## Humanidad (demo)
 
-**Humanidad** es un juego aparte de la Bitácora Orbital, para computadora: guías a un pueblo desde el primer fuego hasta la primera ciudad, con decisiones en momentos clave, catástrofes que llegan solas y una IA rival que juega con las mismas reglas. Gana quien tiene más puntos de avance cuando se funda la primera ciudad; se pierde si tu pueblo se extingue o si la IA termina muy por delante. La partida dura unos 30 minutos y el reloj se apura solo cuando no hay nada que decidir (el botón «⏩»). Reutiliza el motor, el globo y los datos de **La Tierra habitada** (`poblacion/`), y su código vive en `humanidad/`.
+**Humanidad** es un juego aparte de la Bitácora Orbital, para computadora: guías a un pueblo desde el primer fuego hasta la primera ciudad, con decisiones en momentos clave, catástrofes que llegan solas y una IA rival que juega con las mismas reglas. Gana quien tiene más puntos de avance cuando se funda la primera ciudad; se pierde si tu pueblo se extingue o si la IA termina muy por delante. La partida dura unos 30 minutos y el reloj se apura solo cuando no hay nada que decidir (lo indica «⏩» junto a la velocidad). Reutiliza el motor, el globo y los datos de **La Tierra habitada** (`poblacion/`), y su código vive en `humanidad/`.
 
 - **Dificultad:** en Normal las reglas son las mismas para los dos. En Fácil el bono es para ti (la IA nunca juega con menos reglas que tú); en Difícil es para la IA.
 - **En local:** con el mismo servidor de arriba, abre <http://localhost:8000/humanidad/>.
@@ -50,7 +50,7 @@ La prueba de juego (`npm run humanidad:jugar`, es decir `node pruebas/humanidad-
 | `vendor/` | three.js r128 (`three.min.js`) y su `OrbitControls.js`, copiados sin cambios de los CDN que usaba la página, con su licencia MIT (`LICENSE-three.txt`). SHA-256: `9274bbce…c1ce2` y `02bb4ade…5e7b2` |
 | `poblacion/` | La Tierra habitada: mapa en celdas (`mundo.js`, generado), datos reales con fuentes (`datos.js`), motor de la simulación, reloj de la partida, vista 3D y panel |
 | `herramientas/generar_mundo.py` | Genera `poblacion/mundo.js` a partir de las texturas de la Tierra |
-| `humanidad/` | Humanidad, el juego demo: interfaz, reglas, rival, catástrofes, encuentros y rutas (ver más abajo) |
+| `humanidad/` | Humanidad, el juego demo: interfaz, reglas, rival, catástrofes, encuentros y rutas (ver «Humanidad (demo)» más arriba) |
 | `pruebas/` | Pruebas del motor y la partida, y la calibración contra la historia real |
 | `blender/render_planets.py` | Script que genera los retratos |
 | `blender/descargar_texturas.sh` | Descarga las texturas originales que usa el script |

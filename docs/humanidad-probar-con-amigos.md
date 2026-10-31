@@ -11,7 +11,7 @@ Humanidad es una demo jugable que vive aparte de la Bitácora Orbital: guías a 
 
 ## Qué pedirles
 
-1. **Una partida completa, en computadora.** Dura unos 30 minutos. El reloj se apura solo cuando no hay nada que decidir (el botón «⏩» lo muestra), así que no deberían quedarse esperando.
+1. **Una partida completa, en computadora.** Dura unos 30 minutos. El reloj se apura solo cuando no hay nada que decidir (lo indica «⏩» junto a la velocidad), así que no deberían quedarse esperando.
 2. Que la jueguen **en Normal** la primera vez. Fácil le da el bono a quien juega (la IA nunca juega con menos reglas que tú); Difícil se lo da a la IA.
 3. Que **no pregunten cómo se juega** hasta terminar: lo que no entiendan sin ayuda es justo lo que hay que arreglar.
 4. Si pueden, que te cuenten al final, sin prepararlo, lo primero que recuerdan.
