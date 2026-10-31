@@ -114,7 +114,7 @@ let ok = true;
 const fila = (bien, texto) => { ok = ok && bien; console.log(`${bien ? "✓" : "✗"} ${texto}`); };
 console.log("\n");
 const durMed = pct(N.map(x => x.minutos), 0.5);
-fila(durMed >= 45 && durMed <= 75, `duración estimada (Normal): mediana ${durMed.toFixed(1)} min (p10 ${pct(N.map(x => x.minutos), 0.1).toFixed(1)}, p90 ${pct(N.map(x => x.minutos), 0.9).toFixed(1)}; ventana 45–75; reloj de verdad ${Math.round(pct(N.map(x => x.seg), 0.5))} s + ${SEG_DECISION} s por decisión + ${SEG_MOMENTO} s por momento)`);
+fila(durMed >= 25 && durMed <= 45, `duración estimada (Normal): mediana ${durMed.toFixed(1)} min (p10 ${pct(N.map(x => x.minutos), 0.1).toFixed(1)}, p90 ${pct(N.map(x => x.minutos), 0.9).toFixed(1)}; ventana 25–45; reloj de verdad ${Math.round(pct(N.map(x => x.seg), 0.5))} s + ${SEG_DECISION} s por decisión + ${SEG_MOMENTO} s por momento)`);
 const entreMed = pct(N.map(x => x.entre), 0.5);
 fila(entreMed >= 20 && entreMed <= 40, `segundos de verdad entre decisiones del jugador (media por partida, Normal): mediana ${entreMed.toFixed(1)} s (ventana 20–40; decisiones por partida p10/med/p90 ${pct(N.map(x => x.decisiones), 0.1)} / ${pct(N.map(x => x.decisiones), 0.5)} / ${pct(N.map(x => x.decisiones), 0.9)})`);
 const huecoP90 = pct(N.map(x => x.hueco), 0.9);
