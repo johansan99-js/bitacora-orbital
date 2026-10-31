@@ -33,19 +33,25 @@ jobs:
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      # Solo lo que necesita la página: la app, las texturas, los retratos, la simulación de población y three.js.
+      # Solo lo que necesita la página: la app, las texturas, los retratos, la simulación de población, three.js y la demo Humanidad (/humanidad/).
       # Los <script> locales llevan ?v=dev; aquí pasa a ser el commit, así la caché del navegador (Pages da max-age=600)
       # nunca mezcla un index.html nuevo con un script viejo. Falla si algún script quedó sin versión.
+      # Humanidad (humanidad/index.html) también lleva ?v=dev en sus src y href (los suyos y los de ../poblacion y ../vendor).
       - name: Preparar el sitio
         run: |
           mkdir _site
-          cp -r index.html tex renders poblacion vendor _site/
+          cp -r index.html tex renders poblacion vendor humanidad _site/
           version="${GITHUB_SHA::8}"
           sed -i -E "s#(src=\"(poblacion|vendor)/[^\"?]+\.js)\?v=dev\"#\1?v=${version}\"#g" _site/index.html
           if grep -nE 'src="(poblacion|vendor)/[^"]+\.js(\?v=dev)?"' _site/index.html; then
             echo "Hay scripts locales sin la versión del commit" >&2; exit 1
           fi
           grep -c "?v=${version}\"" _site/index.html
+          sed -i -E "s#(src|href)=\"([^\"]+)\?v=dev\"#\1=\"\2?v=${version}\"#g" _site/humanidad/index.html
+          if grep -n '?v=dev' _site/humanidad/index.html; then
+            echo "Humanidad tiene archivos sin la versión del commit" >&2; exit 1
+          fi
+          grep -c "?v=${version}\"" _site/humanidad/index.html
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

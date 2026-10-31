@@ -30,7 +30,7 @@ test("vendor/ tiene three.js r128 y OrbitControls sin cambios", () => {
 
 test("el despliegue publica vendor/ y pone la versión del commit", () => {
   const yml = leer(".github/workflows/pages.yml").toString("utf8");
-  assert.match(yml, /cp -r index\.html tex renders poblacion vendor _site\//);
+  assert.match(yml, /cp -r index\.html tex renders poblacion vendor humanidad _site\//);
   assert.match(yml, /version="\$\{GITHUB_SHA::8\}"/);
   // El sed cambia ?v=dev por ?v=<commit> en los scripts de poblacion/ y vendor/
   const lineas = yml.split("\n").map(l => l.trim());
@@ -41,6 +41,24 @@ test("el despliegue publica vendor/ y pone la versión del commit", () => {
   const guarda = lineas.findIndex(l => l.startsWith("if grep -nE") && l.includes("(poblacion|vendor)") && l.includes(String.raw`(\?v=dev)?`) && l.includes("_site/index.html"));
   assert.ok(guarda > lineas.indexOf(sed), "falta la guarda después del sed");
   assert.match(lineas[guarda + 1], /exit 1/);
+});
+
+test("el despliegue publica humanidad/ con la versión del commit y falla si queda ?v=dev", () => {
+  const yml = leer(".github/workflows/pages.yml").toString("utf8");
+  const lineas = yml.split("\n").map(l => l.trim());
+  // La demo carga ../poblacion y ../vendor además de sus propios archivos: todo lleva ?v=dev y debe cambiarse
+  const sed = lineas.find(l => l.startsWith("sed -i -E") && l.includes("_site/humanidad/index.html"));
+  assert.ok(sed, "falta el sed de humanidad/index.html");
+  for (const trozo of [String.raw`\?v=dev`, "?v=${version}", "src", "href"]) assert.ok(sed.includes(trozo), `${sed} no tiene ${trozo}`);
+  const guarda = lineas.findIndex(l => l.startsWith("if grep") && l.includes("?v=dev") && l.includes("_site/humanidad/index.html"));
+  assert.ok(guarda > lineas.indexOf(sed), "falta la guarda después del sed");
+  assert.match(lineas[guarda + 1], /exit 1/);
+  // El sed hace de verdad lo que dice: ningún src/href de humanidad/index.html se queda en ?v=dev
+  const hum = leer("humanidad/index.html").toString("utf8");
+  const locales = [...hum.matchAll(/\b(?:src|href)="([^"]+\?v=dev)"/g)].map(m => m[1]);
+  assert.ok(locales.length >= 20);
+  assert.equal(hum.match(/\?v=dev/g).length, locales.length, "hay un ?v=dev fuera de un src o href");
+  for (const ruta of locales) assert.ok(existsSync(new URL(`humanidad/${ruta.split("?")[0]}`, raiz)), `falta ${ruta}`);
 });
 
 test("las copias WebP que pide la página existen y los JPG originales siguen ahí", () => {
