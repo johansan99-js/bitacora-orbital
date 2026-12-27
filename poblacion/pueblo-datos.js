@@ -1,5 +1,5 @@
 // Catálogo del modo "Tu pueblo" de "La Tierra": reglas, rasgos y momentos de decisión. Solo datos, sin lógica.
-// Los nombres de biomas, etapas e innovaciones ("DESIERTO", "AGRICULTURA"…) los traduce pueblo.js a los del motor.
+// Los nombres de biomas, etapas e innovaciones ("DESIERTO", "AGRICULTURA"…) los traduce efectos.js (desde pueblo.js) a los del motor.
 // Una caja es [latMín, latMáx, lonMín, lonMáx]. Los valores numéricos son del juego, no mediciones.
 // `real` compara cada decisión con lo que se sabe que ocurrió, con su fuente.
 const PUEBLO = (() => {

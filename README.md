@@ -23,9 +23,22 @@ python3 -m http.server 8000
 
 y abre <http://localhost:8000>. three.js viene en `vendor/`; solo las fuentes se cargan de internet (sin conexión se usan las del sistema).
 
-Se publica gratis en **GitHub Pages** con GitHub Actions (`.github/workflows/pages.yml`): cada push a `main` sube `index.html`, `tex/`, `renders/`, `poblacion/` y `vendor/`, y cambia el `?v=dev` de los `<script>` por el commit publicado, para que nadie mezcle un `index.html` nuevo con un script viejo de la caché. En local `?v=dev` no hace nada. Solo hay que elegir *Settings → Pages → Source: GitHub Actions* una vez. Antes de publicar corre las pruebas (`.github/workflows/pruebas.yml`, las mismas que en cada PR); si alguna falla, no se publica.
+Se publica gratis en **GitHub Pages** con GitHub Actions (`.github/workflows/pages.yml`): cada push a `main` sube `index.html`, `tex/`, `renders/`, `poblacion/`, `vendor/` y `humanidad/`, y cambia el `?v=dev` de los `<script>` (y, en `humanidad/index.html`, de los `src` y `href`) por el commit publicado, para que nadie mezcle un `index.html` nuevo con un script viejo de la caché. En local `?v=dev` no hace nada. Solo hay que elegir *Settings → Pages → Source: GitHub Actions* una vez. Antes de publicar corre las pruebas (`.github/workflows/pruebas.yml`, las mismas que en cada PR); si alguna falla, no se publica.
 
 Para que nada llegue a `main` sin pasar las pruebas, el dueño del repositorio lo protege una vez, a mano: *Settings → Branches → Add branch protection rule* (o *Rules → Rulesets*) para `main`, con *Require a pull request before merging* y *Require status checks to pass*, eligiendo el check **`pruebas`** (aparece en la lista después de que el workflow haya corrido al menos una vez en un PR).
+
+## Humanidad (demo)
+
+**Humanidad** es un juego aparte de la Bitácora Orbital, para computadora: guías a un pueblo desde el primer fuego hasta la primera ciudad, con decisiones en momentos clave, catástrofes que llegan solas y una IA rival que juega con las mismas reglas. Gana quien tiene más puntos de avance cuando se funda la primera ciudad; se pierde si tu pueblo se extingue o si la IA termina muy por delante. La partida dura unos 30 minutos y el reloj se apura solo cuando no hay nada que decidir (lo indica «⏩» junto a la velocidad). Reutiliza el motor, el globo y los datos de **La Tierra habitada** (`poblacion/`), y su código vive en `humanidad/`.
+
+- **Dificultad:** en Normal las reglas son las mismas para los dos. En Fácil el bono es para ti (la IA nunca juega con menos reglas que tú); en Difícil es para la IA.
+- **En local:** con el mismo servidor de arriba, abre <http://localhost:8000/humanidad/>.
+- **Publicada:** en `/humanidad/`, junto a la Bitácora (el workflow copia `humanidad/` y le pone el commit al `?v=dev` de sus archivos, y falla si queda alguno sin cambiar).
+- **Para probarla con amigos:** mira `docs/humanidad-probar-con-amigos.md`.
+
+La prueba de juego (`npm run humanidad:jugar`, es decir `node pruebas/humanidad-jugar.mjs [partidas=20] [--sin-ab] [--detalle]`) juega partidas completas con el mapa real y un jugador automático razonable, y sale con error si no se cumple algún criterio: duración estimada de 25 a 45 minutos, entre 20 y 40 segundos de reloj entre decisiones, ningún hueco largo sin decisiones, primera decisión de descubrir entre 10 y 60 s, victorias de la IA del 30 % al 60 % en Normal y de menos a más según la dificultad, extintos como máximo el 10 %, una ruta ofrecida pronto en casi todas las partidas, y que una vida de recolector (sin cultivo) siga siendo viable.
+
+**La regla de las huellas:** Humanidad no puede cambiar la Bitácora Orbital. Las huellas de Historia (`motor-historia.test.mjs`) y de Tu pueblo (`pueblo-huella.test.mjs`) tienen que seguir dando lo mismo bit a bit; si una cambia, algo de `poblacion/` se tocó sin querer. Cualquier cambio del motor para Humanidad debe dejar esas huellas intactas.
 
 ## Estructura
 
@@ -37,6 +50,7 @@ Para que nada llegue a `main` sin pasar las pruebas, el dueño del repositorio l
 | `vendor/` | three.js r128 (`three.min.js`) y su `OrbitControls.js`, copiados sin cambios de los CDN que usaba la página, con su licencia MIT (`LICENSE-three.txt`). SHA-256: `9274bbce…c1ce2` y `02bb4ade…5e7b2` |
 | `poblacion/` | La Tierra habitada: mapa en celdas (`mundo.js`, generado), datos reales con fuentes (`datos.js`), motor de la simulación, reloj de la partida, vista 3D y panel |
 | `herramientas/generar_mundo.py` | Genera `poblacion/mundo.js` a partir de las texturas de la Tierra |
+| `humanidad/` | Humanidad, el juego demo: interfaz, reglas, rival, catástrofes, encuentros y rutas (ver «Humanidad (demo)» más arriba) |
 | `pruebas/` | Pruebas del motor y la partida, y la calibración contra la historia real |
 | `blender/render_planets.py` | Script que genera los retratos |
 | `blender/descargar_texturas.sh` | Descarga las texturas originales que usa el script |

@@ -3,51 +3,14 @@
 // después de cada paso del motor, así que solo recorre las celdas una vez y no arma nada nuevo salvo cuando algo cambia.
 const Pueblo = (() => {
   const MotorRef = typeof Motor !== "undefined" ? Motor : require("./motor.js");
+  const EfectosRef = typeof Efectos !== "undefined" ? Efectos : require("./efectos.js");
+  const { traducir, bits: bitsDe } = EfectosRef;
   const { BIOMA, ETAPA, INNOVACION, tramo } = MotorRef;
   const { MAR, HIELO, TUNDRA, DESIERTO, ESTEPA, BOSQUE, SELVA } = BIOMA;
   const { AGRICULTORES } = ETAPA;
   const { COSTERA, AGRICULTURA, ESCRITURA, INDUSTRIA } = INNOVACION;
   // Rasgo que deja un cuello de botella según su causa
   const RASGO_CAUSA = { sed: "resistentes_sed", frio: "adaptados_frio", enfermedad: "defensas" };
-
-  // --- Los nombres del catálogo ("DESIERTO", "AGRICULTORES", "AGRICULTURA") pasan a los códigos del motor ---
-  function codigo(tabla, nombre, que) {
-    if (!(nombre in tabla)) throw new Error(`${que} desconocido en el catálogo de tu pueblo: ${nombre}`);
-    return tabla[nombre];
-  }
-  const bitsDe = nombres => (nombres || []).reduce((b, n) => b | codigo(INNOVACION, n, "Innovación"), 0);
-  function traducirDonde(d) {
-    const t = { ...d };
-    if (d.biomas) t.biomas = d.biomas.map(n => codigo(BIOMA, n, "Bioma"));
-    if (d.etapas) t.etapas = d.etapas.map(n => codigo(ETAPA, n, "Etapa"));
-    return t;
-  }
-  function traducirMods(mods) {
-    if (!mods) return null;
-    const t = { ...mods };
-    for (const k of ["aptitud", "capacidad"]) if (mods[k]) t[k] = mods[k].map(({ donde, valor }) => ({ donde: traducirDonde(donde), valor }));
-    return t;
-  }
-  // Suma de varios modificadores: migración, rumbo al ecuador, cruce, desplazamiento y defensas se multiplican; pérdidas y epidemias se suman (la
-  // epidemia final, por las defensas); las listas se juntan. Siempre un objeto completo, como lo espera setModificadores.
-  function combinar(fuentes, bloqueo) {
-    const m = { aptitud: [], capacidad: [], migracion: 1, ecuador: 1, cruce: 1, evitaArcaicos: false, desplaza: 1, perdidaArcaicos: 0, epidemia: 0, bloqueo };
-    let defensas = 1;
-    for (const f of fuentes) {
-      if (f.aptitud) m.aptitud.push(...f.aptitud);
-      if (f.capacidad) m.capacidad.push(...f.capacidad);
-      m.migracion *= f.migracion ?? 1;
-      m.ecuador *= f.ecuador ?? 1;
-      m.cruce *= f.cruce ?? 1;
-      m.desplaza *= f.desplaza ?? 1;
-      defensas *= f.defensas ?? 1;
-      m.perdidaArcaicos += f.perdidaArcaicos ?? 0;
-      m.epidemia += f.epidemia ?? 0;
-      if (f.evitaArcaicos) m.evitaArcaicos = true;
-    }
-    m.epidemia *= defensas;
-    return m;
-  }
 
   // motor: una partida de Motor.crear con pueblo; catalogo: como PUEBLO; opciones.origen: la opción elegida del Nacimiento
   // (0, 1, 2: el mismo índice que historia.origenes); opciones.params: los mismos que se pasaron al motor, si se cambiaron
@@ -79,20 +42,18 @@ const Pueblo = (() => {
     const efectos = new Map();
     for (const m of momentos) for (const o of m.opciones) {
       const e = o.efecto || {};
-      efectos.set(o, { ...e, mods: traducirMods(e.mods), desbloquea: bitsDe(e.desbloquea), bloquea: e.bloquea ? { bits: bitsDe(e.bloquea.bits), años: e.bloquea.años } : null });
+      efectos.set(o, { ...e, mods: traducir(e.mods), desbloquea: bitsDe(e.desbloquea), bloquea: e.bloquea ? { bits: bitsDe(e.bloquea.bits), años: e.bloquea.años } : null });
     }
-    const catRasgos = new Map(catalogo.rasgos.map(r => [r.id, { ...r, mods: traducirMods(r.mods) || {} }]));
+    const catRasgos = new Map(catalogo.rasgos.map(r => [r.id, { ...r, mods: traducir(r.mods) || {} }]));
     for (const id of Object.values(reglas.rasgoPorEspecie || {})) if (!catRasgos.has(id)) throw new Error(`No hay rasgo ${id}`);
-    const bloqueoInicial = bitsDe(reglas.bloqueoInicial);
 
     // --- Estado ---
     const año0 = motor.año(), oyentes = [], registro = [], tengo = [];
     // hasta: el año en que tu pueblo dejó de estar vivo (el de la extinción si se extinguió); disueltoEn: el de la disolución
     let estado = "vivo", hasta = null, disueltoEn = null, pendiente = null, ultima = año0;
     const veces = new Map(), espera = new Map(), rechazos = new Map(), cerrados = new Set();
-    // Efectos activos: { mods, bloqueo, hasta } (hasta = Infinity si es para siempre)
-    const activos = [];
-    let desbloqueado = 0;
+    // Efectos activos (los de las decisiones, con su plazo, y los rasgos, para siempre): su suma va a los modificadores del motor
+    const efectosActivos = EfectosRef.crear({ aplicar: mods => motor.setModificadores(mods), bloqueoBase: bitsDe(reglas.bloqueoInicial) });
     const especiesVistas = new Set(), pares = new Uint8Array((R + 1) * (R + 1));
     const pisadas = new Uint8Array(R), llegadas = new Uint8Array(R);
     // Medidas de cada paso: las celdas donde tu pueblo es mayoría ("tus celdas"), totales y lo que siguen los detectores
@@ -150,14 +111,6 @@ const Pueblo = (() => {
     function cerrarRegistro(f) {
       const ult = registro[registro.length - 1];
       if (ult && ult.despues === null) ult.despues = f || foto();
-    }
-    // Pasa a los modificadores del motor la suma de los efectos activos y los rasgos
-    function aplicar() {
-      let bloqueo = bloqueoInicial & ~desbloqueado;
-      const fuentes = [];
-      for (const a of activos) { if (a.mods) fuentes.push(a.mods); bloqueo |= a.bloqueo; }
-      for (const r of tengo) fuentes.push(r.mods);
-      motor.setModificadores(combinar(fuentes, bloqueo));
     }
     function revisarEstado() {
       const antes = estado;
@@ -271,9 +224,7 @@ const Pueblo = (() => {
       if (estado !== "vivo" || pendiente) return null;
       const año = motor.año();
       // Vencen los efectos
-      let cambio = false;
-      for (let k = activos.length - 1; k >= 0; k--) if (activos[k].hasta <= año) { activos.splice(k, 1); cambio = true; }
-      if (cambio) aplicar();
+      if (efectosActivos.vencer(año)) efectosActivos.sincronizar();
       // Máximos y plazos que siguen los detectores
       if (total > totMax) { totMax = total; sedMax = tSed; frioMax = tFrio; enfMax = tEnf; }
       let agri = false;
@@ -302,7 +253,7 @@ const Pueblo = (() => {
       if (!o) throw new Error(`La decisión "${m.id}" no tiene la opción "${opcionId}"`);
       const año = motor.año(), e = efectos.get(o), antes = foto(), causa = pendiente.causa ?? null;
       cerrarRegistro(antes);
-      let rasgo = null, cambio = false;
+      let rasgo = null;
       if (e.perder) motor.perderPueblo(e.perder);
       const idRasgo = e.rasgo === "segun_especie" ? (reglas.rasgoPorEspecie || {})[pendiente.especie]
         : e.rasgo === "segun_causa" ? RASGO_CAUSA[pendiente.causa] : e.rasgo;
@@ -311,19 +262,18 @@ const Pueblo = (() => {
         if (!r) throw new Error(`No hay rasgo ${idRasgo}`);
         tengo.push({ ...r, año: Math.round(año) });
         rasgo = publico(tengo[tengo.length - 1]);
-        cambio = true;
+        efectosActivos.agregar({ mods: r.mods, rasgo: true, origen: idRasgo });
       }
-      if (e.mods) { activos.push({ mods: e.mods, bloqueo: 0, hasta: e.duracion ? año + e.duracion : Infinity }); cambio = true; }
+      if (e.mods) efectosActivos.agregar({ mods: e.mods, hasta: e.duracion ? año + e.duracion : Infinity, origen: m.id });
       if (e.bloquea) {
         // El primer rechazo bloquea por un plazo y el momento vuelve a ofrecerse al vencer; el segundo bloquea para siempre
         const n = (rechazos.get(m.id) || 0) + 1;
         rechazos.set(m.id, n);
-        activos.push({ mods: null, bloqueo: e.bloquea.bits, hasta: n > 1 ? Infinity : año + e.bloquea.años });
+        efectosActivos.agregar({ bloqueo: e.bloquea.bits, hasta: n > 1 ? Infinity : año + e.bloquea.años, origen: m.id });
         espera.set(m.id, año + e.bloquea.años);
-        cambio = true;
       }
-      if (e.desbloquea) { desbloqueado |= e.desbloquea; cerrados.add(m.id); cambio = true; }
-      if (cambio) aplicar();
+      if (e.desbloquea) { efectosActivos.desbloquear(e.desbloquea); cerrados.add(m.id); }
+      efectosActivos.sincronizar();
       registro.push({ momento: m.id, titulo: m.titulo, opcion: o.texto, opcionId: o.id, texto: m.real.texto, fuente: m.real.fuente,
         año: Math.round(año), antes, despues: null });
       pendiente = null;
@@ -341,7 +291,7 @@ const Pueblo = (() => {
       registro.push({ momento: "nacimiento", titulo: nacimiento.titulo, opcion: o.texto, opcionId: o.id, texto: nacimiento.real.texto,
         fuente: nacimiento.real.fuente, año: Math.round(año0), antes: null, despues: null });
     }
-    aplicar();
+    efectosActivos.sincronizar();
     medir();
     totMax = total; sedMax = tSed; frioMax = tFrio; enfMax = tEnf;
 

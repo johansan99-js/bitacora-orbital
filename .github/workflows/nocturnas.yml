@@ -3,6 +3,8 @@
 #   pruebas/referencias/calibrar.txt. Sin el criterio de tiempo.
 # - jugar: 8 partidas de Tu pueblo por jugador automático. Solo informativa (continue-on-error):
 #   jugar.mjs todavía exige un tiempo relativo a Historia, que en un runner compartido es ruido.
+# - humanidad: 8 partidas de «Humanidad» por dificultad, más el recolector y el A/B de opciones (unas 100 partidas, unos
+#   minutos). Solo informativa (continue-on-error): el ritmo de decisiones todavía no cumple sus criterios.
 name: Pruebas nocturnas
 
 on:
@@ -36,3 +38,15 @@ jobs:
           node-version: 24
       - name: Prueba de juego de Tu pueblo (informativa)
         run: node pruebas/jugar.mjs 8
+
+  humanidad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Prueba de juego de «Humanidad» (informativa)
+        run: node pruebas/humanidad-jugar.mjs 8
