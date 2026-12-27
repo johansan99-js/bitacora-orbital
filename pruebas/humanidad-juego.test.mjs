@@ -98,7 +98,7 @@ test("la IA decide sola y su aviso no pausa", () => {
   const d = juego.decisionPendiente();
   assert.equal(d.pueblo, 0);
   assert.equal(juego.estado().rival.investigando !== null, true, "el rival ya eligió");
-  assert.ok(eventos.some(e => e.tipo === "rival" && /Tu rival descubrió/.test(e.texto)));
+  assert.ok(eventos.some(e => e.tipo === "rival" && /Tu rival empieza a investigar/.test(e.texto)));
   juego.elegir(d.id, "caro");
   juego.setReproduciendo(true);
   const antes = eventos.length;
@@ -373,6 +373,17 @@ test("un aviso para ti (sin pausa) también devuelve la prisa a 1", () => {
   assert.ok(juego.estado().reloj.prisa < 4);
 });
 
+test("tras una pausa el reloj vuelve sin prisa", () => {
+  const juego = chico({ reglas: conPrisa(), catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos) } });
+  juego.avanzarSinReloj({ hasta: 25 });
+  assert.equal(juego.prisa(), 4);
+  juego.setReproduciendo(true);   // ya iba: no cambia nada
+  assert.equal(juego.prisa(), 4);
+  juego.setReproduciendo(false);
+  juego.setReproduciendo(true);
+  assert.equal(juego.prisa(), 1);
+});
+
 test("en el navegador la prisa acorta los tramos vacíos: con paso(dt), menos segundos de verdad", () => {
   const juego = chico({ reglas: conPrisa(), catalogos: { descubrimientos: arbolDe(DESCUBRIMIENTOS.nodos) } });
   let real = 0;
@@ -572,6 +583,29 @@ test("en el paso que termina la partida no salen avisos ni nada junto al fin", (
   assert.ok(!delUltimo.includes("aviso"), delUltimo.join(","));
   assert.equal(eventos.at(-1).tipo, "fin");
   assert.equal(juego.decisionPendiente(), null);
+});
+
+test("un golpe en el último paso se cuenta, pero sin su momento: no tapa el final", () => {
+  const jugar = fin => {
+    const juego = chico({ reglas: reglasCon({ reloj: { primeraDecisionSeg: 0, intervaloSeg: 1, fin } }),
+      catalogos: { descubrimientos: arbolDe([]), catastrofes: catastrofesDe(sequia) } });
+    const eventos = eventosDe(juego);
+    while (!juego.terminado() && !eventos.some(e => e.tipo === "catastrofe")) juego.avanzarSinReloj({ hasta: juego.estado().pasos + 1, decide: primera });
+    return { juego, eventos };
+  };
+  const antes = jugar(REGLAS.reloj.fin);
+  assert.equal(antes.juego.terminado(), false);
+  assert.ok(antes.eventos.some(e => e.tipo === "momento" && e.id === "sequia"));
+  const { juego, eventos } = jugar(antes.juego.motor().año());
+  assert.equal(juego.terminado(), true);
+  assert.ok(eventos.some(e => e.tipo === "catastrofe"));
+  assert.ok(!eventos.some(e => e.tipo === "momento"));
+  assert.equal(eventos.at(-1).tipo, "fin");
+  // La línea de tiempo no cuenta como tuyas las elecciones del rival (su comparación dice «tu pueblo»)
+  const conTexto = k => juego.registro().filter(x => x.tipo === "eleccion" && x.pueblo === k && x.texto).length;
+  assert.ok(conTexto(0) > 0 && conTexto(1) > 0);
+  const total = juego.registro().filter(x => x.texto).length;
+  assert.equal(juego.resultado().linea.length, total - conTexto(1));
 });
 
 test("un golpe que alcanza a tu pueblo se muestra y pausa aunque su aviso no te tocara", () => {

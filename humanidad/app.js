@@ -32,7 +32,7 @@ const App = (() => {
   const textoAño = año => juego.textoAño(año);
   const nombreDe = id => (nodos.get(id) ? nodos.get(id).nombre : id);
   // Lo que se cuenta en la Bitácora y en la línea de tiempo del final. Las elecciones del rival quedan en el registro con el
-  // texto de su comparación («Tu pueblo tomó…»): de ellas se cuenta su aviso («Tu rival tomó…»), que también está
+  // texto de su comparación («Tu pueblo tomó…»): de ellas se cuenta su aviso («Tu rival tomó…»), que también está en el registro
   const contable = x => x.texto && !(x.tipo === "eleccion" && x.pueblo === 1);
   function el(etiqueta, clase, texto) {
     const e = document.createElement(etiqueta);
@@ -40,6 +40,9 @@ const App = (() => {
     if (texto != null) e.textContent = texto;
     return e;
   }
+
+  // Solo toca el texto si cambió: un lector de pantalla no repite lo mismo en cada tick
+  const poner = (id, texto) => { if ($(id).textContent !== texto) $(id).textContent = texto; };
 
   // --- Avisos (no pausan) ---
   function avisar(texto, clase = "") {
@@ -282,9 +285,14 @@ const App = (() => {
   function elegir(dec, o) {
     if (!abierta || abierta.tipo !== "decision" || abierta.decision !== dec) return;
     elegida = dec;
-    try { juego.elegir(dec.id, o.id); }
-    catch (e) { console.error("No se pudo aplicar la decisión:", e); avisar("No se pudo aplicar esa decisión."); }
-    if (dec.tipo === "descubrir") avisar(`Tu pueblo empieza a investigar: ${o.texto}.`);
+    let hecha = false;
+    try { juego.elegir(dec.id, o.id); hecha = true; }
+    catch (e) {
+      console.error("No se pudo aplicar la decisión:", e); avisar("No se pudo aplicar esa decisión.");
+      // Si sigue pendiente, su tarjeta vuelve (siguiente() la descarta si no)
+      cola.unshift({ tipo: "decision", decision: dec });
+    }
+    if (hecha && dec.tipo === "descubrir") avisar(`Tu pueblo empieza a investigar: ${o.texto}.`);
     guardar();
     if (globo) globo.dibujar();
     siguiente();
@@ -335,7 +343,7 @@ const App = (() => {
     b.setAttribute("aria-label", jugando ? "Pausar" : "Seguir");
     // ⏩: el reloj va apurado porque no hay nada que decidir
     const prisa = juego.prisa();
-    $("velocidad").textContent = Interfaz.textoVelocidad(MULT[mult], prisa);
+    poner("velocidad", Interfaz.textoVelocidad(MULT[mult], prisa));
     $("velocidad").title = prisa > 1 ? "El tiempo va más rápido mientras no hay nada que decidir" : "";
     $("btn-lento").disabled = mult === 0;
     $("btn-rapido").disabled = mult === MULT.length - 1;
@@ -374,7 +382,7 @@ const App = (() => {
       ? `Rival: extinto (${r.puntos.toLocaleString("es")} puntos)`
       : `Rival: ${r.puntos.toLocaleString("es")} puntos · ${Interfaz.textoGente(r.gente)} personas`;
     $("hud-bonos").textContent = e.bonos.texto;
-    $("fecha").textContent = juego.textoAño();
+    poner("fecha", juego.textoAño());
     // Descubrimientos: solo se rehace la lista si cambió algo
     const inv = j.investigando, dec = juego.decisionPendiente(), ofertas = dec && dec.tipo === "descubrir" ? dec.opciones.map(o => o.texto) : [];
     const clave = `${j.descubiertos.map(h => h.id).join()}|${inv ? inv.id : ""}|${ofertas.join()}`;

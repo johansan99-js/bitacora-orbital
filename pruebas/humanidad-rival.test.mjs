@@ -128,7 +128,7 @@ test("los avisos usan los nombres de los datos", () => {
   const r = Rival.crear({ semilla: 1 });
   assert.equal(r.aviso(ruta("arabia"), "arabia"), "Tu rival tomó la ruta: Arabia, por Bab el-Mandeb.");
   assert.equal(r.aviso(ruta("arabia"), "solo"), null);
-  assert.equal(r.aviso(descubrir("ceramica", "fuego"), "ceramica"), "Tu rival descubrió: Cerámica.");
+  assert.equal(r.aviso(descubrir("ceramica", "fuego"), "ceramica"), "Tu rival empieza a investigar: Cerámica.");
   assert.equal(r.aviso(encuentroRival(), "presionar"), "Tu rival te presiona en la frontera.");
   assert.equal(r.aviso(encuentroRival(), "compartir"), "Tu rival eligió: Compartir saber.");
   assert.equal(r.aviso(encuentroArcaico(), "mezclarse"), null);

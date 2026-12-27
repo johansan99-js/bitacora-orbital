@@ -226,7 +226,7 @@ h1, h2, h3 { margin: 0; }
 .momento-ayuda { margin: 8px 0 0; color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; }
 .momento-barra { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.08); }
 .momento-barra i { display: block; height: 100%; width: 100%; background: var(--fuego); transform-origin: left; transform: scaleX(0); }
-.momento.activo .momento-barra i { animation: momento-tiempo 8s linear forwards; }
+.momento.activo .momento-barra i { animation: momento-tiempo var(--momento-dura, 8s) linear forwards; }
 @keyframes momento-tiempo { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .galeria-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
 .galeria-item {

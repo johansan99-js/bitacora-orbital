@@ -247,7 +247,8 @@ const Juego = (() => {
       jugando = false; debe = 0; cola.length = 0;
       const pj = puntosDe(0), pr = puntosDe(1);
       const { tipo, diferencia } = PuntosRef.resultado({ jugador: { puntos: pj.total, extinto: !pueblos[0].vivo }, rival: { puntos: pr.total } }, R);
-      const linea = registro.filter(x => x.texto).map(x => ({ año: x.año, texto: x.texto, pueblo: x.pueblo ?? null }));
+      // Sin las elecciones del rival: guardan el texto de su comparación («Tu pueblo…»), y de ellas ya se cuenta su aviso
+      const linea = registro.filter(x => x.texto && !(x.tipo === "eleccion" && x.pueblo === 1)).map(x => ({ año: x.año, texto: x.texto, pueblo: x.pueblo ?? null }));
       fin = { tipo, motivo, fundador, puntos: [pj.total, pr.total], desglose: [pj.desglose, pr.desglose], diferencia, linea };
       avisar({ tipo: "fin", resultado: resultado() });
     }
@@ -283,7 +284,8 @@ const Juego = (() => {
         } else anotar({ tipo: "descubrimiento", pueblo: 1, id: r.completado, comparacion: r.comparacion, texto: `Tu rival logró: ${n.nombre}.` });
         if (r.fin) { p.ciudad = true; fundadores.push(k); }
       }
-      // Si la partida termina en este paso (ciudad o fecha), no salen avisos nuevos ni divisiones junto al «fin»
+      // Si la partida termina en este paso (ciudad o fecha), no salen avisos nuevos, divisiones ni el momento de un golpe junto
+      // al «fin»
       const acaba = fundadores.length > 0 || año >= FIN - 1e-6;
       // 3. Catástrofes: primero los golpes, después los avisos (sus crisis van con las decisiones)
       const { avisos, golpes } = catastrofes.revisar({ año, añosDe }, pueblos.map(p => p.medida));
@@ -300,7 +302,7 @@ const Juego = (() => {
         if (!afecta && !tuyo) continue;
         if (tuyo) jugando = false;
         avisar({ tipo: "catastrofe", pueblo: tuyo ? 0 : 1, golpe: g, texto: g.texto });
-        if (g.ocurrio && g.momento) avisar({ tipo: "momento", id: g.momento, pueblo: null });
+        if (g.ocurrio && g.momento && !acaba) avisar({ tipo: "momento", id: g.momento, pueblo: null });
       }
       const crisis = [[], []];
       for (const a of avisos) {
@@ -424,7 +426,9 @@ const Juego = (() => {
       prisa,
       reproduciendo: () => jugando,
       setReproduciendo(b) {
+        const iba = jugando;
         jugando = !!b && !fin && !cola.length;
+        if (jugando && !iba) quietoSeg = seg;   // al volver de una pausa, el reloj empieza sin prisa
         if (!jugando) debe = 0;
         emitir({ tipo: "pausa" });
         return jugando;

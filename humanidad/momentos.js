@@ -632,6 +632,7 @@ const Momentos = (() => {
         ventana.showModal();
         // La barra de tiempo vuelve a empezar
         ventana.classList.remove("activo");
+        ventana.style.setProperty("--momento-dura", `${DURACION_MS}ms`);
         void ventana.offsetWidth;
         ventana.classList.add("activo");
         $("#momento-seguir").focus();

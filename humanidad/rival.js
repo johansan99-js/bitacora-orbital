@@ -73,7 +73,7 @@ const Rival = (() => {
       const o = decision.opciones.find(x => x.id === opcionId);
       if (!o) throw new Error(`La decisión "${decision.id}" no tiene la opción "${opcionId}"`);
       if (decision.tipo === "ruta") return opcionId === "solo" ? null : `Tu rival tomó la ruta: ${o.texto}.`;
-      if (decision.tipo === "descubrir") return `Tu rival descubrió: ${o.texto}.`;
+      if (decision.tipo === "descubrir") return `Tu rival empieza a investigar: ${o.texto}.`;
       if (conElOtro(decision)) {
         return opcionId === "presionar" ? "Tu rival te presiona en la frontera." : `Tu rival eligió: ${o.texto}.`;
       }
