@@ -447,6 +447,7 @@ const App = (() => {
       fecha: "Llegó el 3000 a. C. sin que nadie fundara una ciudad."
     };
     $("fin-motivo").textContent = motivos[res.motivo] || "";
+    $("fin-proxima").hidden = res.motivo === "extincion";   // un pueblo extinto no pasa a la siguiente era
     const NOMBRES = { descubrimientos: "Descubrimientos", regiones: "Regiones", poblacion: "Población", crisis: "Crisis superadas", maravilla: "Maravilla", adelanto: "Adelantos", ciudad: "Ciudad" };
     const columna = k => {
       const ul = el("ul");
